@@ -1,0 +1,51 @@
+# Formalized Mathematics, Specification Audits, and Counterexamples in Lean 4
+
+A living collection of **100% kernel-verified** mathematical developments, formal specification audits, bug discoveries, and counterexamples in **Lean 4 (`v4.33.1`) / Mathlib**.
+
+Every development in [`entries/`](entries/) compiles in stock Lean 4 with **zero `sorry`** (enforced at build time via `-E hasSorry`), **zero custom axioms** (only Lean's standard `{propext, Classical.choice, Quot.sound}`), and **no compiler-trust shortcuts** (`native_decide` / `bv_decide`). Entries are maintained as active developments that can be expanded with new modules and theorems over time, sharing a single root Lake workspace so dependencies are fetched once.
+
+- **Full thematic catalogue & abstracts:** [`CONTENTS.md`](CONTENTS.md)
+- **Chronological log (`[New]` & `[Extended]`):** [`HISTORY.md`](HISTORY.md)
+
+---
+
+## Selected Highlights
+
+- **[MultiFloat Arithmetic, Bug Discovery & Tensor Core Theory](entries/multifloat-arithmetic/)** *(Computer Arithmetic & GPU Hardware · **363 proofs**)* — Uncovers and formally proves a **64-bit unsigned wraparound defect** in upstream `bsmf/mf16.hpp` (`rshift_nearest` wrapping modulo $2^{64}$ to `0` instead of cap $2^{40}$, causing `round_mf16` to return `0` at `E = -7` and `8704` at `E = -6` instead of saturation `32767`); establishes the sharp `S_min = 26` 5-bit Barrett division threshold, optimal `MF5-U` (`H = 2, R = 8`), the sharp consecutive-integer ($\le 2^{24}$) 4-pass `FP8 → FP32` cutoff `N = 506`, and 32-bank conflict-free `sm_80` Tensor Core swizzle/fragment injectivity.
+- **[Total Rational Wheel Arithmetic (`WheelQ`)](entries/wheel-rational-arithmetic/)** *(Algebra & Real Analysis · **173 proofs**)* — Constructs Carlström's rational wheel $\mathrm{WheelQ} = \mathbb{Q} \cup \lbrace \infty, \bot \rbrace$ with global involutive inversion $(x^{-1})^{-1} = x$ and commutative monoid structures on $+$ and $\cdot$; characterizes exact `↔` applicability domains, sufficient fraction-addition regimes (including $b = 0$ or $d = 0$), and certified counterexamples across 9 classical laws alongside real-variable shift vs. Tikhonov $\varepsilon$-regularization limits.
+- **[Quantum Measurement & Membrane Preprint Audits](entries/quantum-measurement-audits/)** *(Quantum Information & Differential Equations · **410 proofs**)* — Audits and extends the mathematical models of three physics preprints (Zenodo `20749928`, `20751891`, `20752067`): normalized two-qubit counterexamples separating energy-level count from Schmidt rank, 4-qubit parallel-singlet $X^{\otimes 4}$ parity closure, the exact CHSH mirror tilt window ($S > 2 \iff t < V$ for $t > 0$), Kraus-channel classical record phase collisions, and a finite-time cutoff theorem for uniformly upper-bounded damped membrane trajectories past the $4/27$ cubic fold.
+
+---
+
+## Independent Verification (Stock Lean 4)
+
+Requires [`elan`](https://github.com/leanprover/elan) (selects `leanprover/lean4:v4.33.1` via [`lean-toolchain`](lean-toolchain)), `git`, `bash`, and `python3`:
+
+```bash
+# 1. Fetch precompiled Mathlib cache once (do not run `lake update`)
+lake exe cache get
+
+# 2. Verify all proofs across all entries in the Lean 4 kernel (-E hasSorry)
+lake build
+
+# 3. Audit the compiled kernel Environment (all TheoremVal and DefinitionVal constants,
+#    including private declarations) and 1:1 coverage of every entry's Axioms.lean manifest:
+bash scripts/verify_all.sh --axioms-only
+```
+
+---
+
+## Licensing & Citation
+
+- **License:** All Lean 4 formalizations, documentation, and verification scripts are released under the **MIT License** ([`LICENSE`](LICENSE)). The companion Ampere `sm_80` C++/CUDA header directory [`entries/multifloat-arithmetic/sm80_mma/`](entries/multifloat-arithmetic/sm80_mma/) derives from and interoperates with upstream *MultiFloat* (`Apache-2.0`) and is distributed under **Apache License 2.0** (see its bundled [`LICENSE-APACHE`](entries/multifloat-arithmetic/sm80_mma/LICENSE-APACHE) and [`NOTICE`](entries/multifloat-arithmetic/sm80_mma/NOTICE)).
+- **Citation:** Each entry directory contains its own BibTeX block. To cite the collection as a whole, see [`CITATION.cff`](CITATION.cff) and include the commit SHA:
+
+```bibtex
+@misc{ioannidis2026math,
+  author       = {Ioannidis, Nikolaos},
+  title        = {Formalized Mathematics, Specification Audits, and Counterexamples in {Lean 4}},
+  year         = {2026},
+  publisher    = {GitHub},
+  howpublished = {\url{https://github.com/aimbit-ni/math}}
+}
+```

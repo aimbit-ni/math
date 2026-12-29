@@ -1,0 +1,23 @@
+name = "math"
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv"]
+moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.33.1"
+
+[[lean_lib]]
+name = "MfAudit"
+srcDir = "entries/multifloat-arithmetic"
+roots = ["MfAudit"]
+
+[[lean_lib]]
+name = "ZeroDiv"
+srcDir = "entries/wheel-rational-arithmetic"
+roots = ["ZeroDiv"]
+
+[[lean_lib]]
+name = "SageAudit"
+srcDir = "entries/quantum-measurement-audits"
+roots = ["SageAudit", "blueprint_tidal", "defs_audit"]

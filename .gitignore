@@ -1,0 +1,13 @@
+.lake/
+build/
+*.olean
+*.ilean
+*.olean.private
+*.olean.server
+*.ir
+*.ltar
+.DS_Store
+.lean-path
+*.o
+**/sm80_mma/test_ptx_sim
+**/sm80_mma/test_sm80_mma_sim
