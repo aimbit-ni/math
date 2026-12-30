@@ -1,5 +1,5 @@
 name = "math"
-defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv"]
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit"]
 moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
 
 [[require]]
@@ -21,3 +21,8 @@ roots = ["ZeroDiv"]
 name = "SageAudit"
 srcDir = "entries/quantum-measurement-audits"
 roots = ["SageAudit", "blueprint_tidal", "defs_audit"]
+
+[[lean_lib]]
+name = "TundraAudit"
+srcDir = "entries/tundra-kernel-contracts"
+roots = ["TundraAudit"]

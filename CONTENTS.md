@@ -2,11 +2,15 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-Entries are organized by mathematical domain and maintained as living developments; chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The four entries contain **1,723 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
 
 ---
 
 ## Computer Arithmetic & Hardware Architecture
+
+### [Tundra Kernel Contracts, Counterexamples, and Numerical Stability](entries/tundra-kernel-contracts/)
+- **Library:** `TundraAudit` (**777 proofs** including 17 private helpers)
+- **Abstract:** Audits `alesha-pro/Tundra` v0.2.2 at `bfecf60`. The formal models give signed 32-bit overflow witnesses for routed LoRA, a bijective 64-bit grid-stride repair, GGUF schema counterexamples and exact shared-memory bank permutations. They establish batch invariance without associativity, characterize the proposal law required by speculative sampling and bound recurrent drift for a fixed contractive gain. Further results cover TF32 ranking margins, Q64 rotary phase arithmetic, BF16 rounding and a centered Hoeffding bound for softmax KL divergence. The [companion report](entries/tundra-kernel-contracts/METAL_AND_HOST_VERIFICATION.md) records 48/48 Metal parity cases on both builds and 5,507 modular host assertions on the patched tree.
 
 ### [MultiFloat Arithmetic, Bug Discovery, and Tensor Core Theory](entries/multifloat-arithmetic/)
 - **Library:** `MfAudit` (**363 proofs** + Ampere `sm_80` Tensor Core kernel package under `Apache-2.0`)

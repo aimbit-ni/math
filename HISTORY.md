@@ -2,6 +2,10 @@
 
 Chronological record of newly added developments (`[New]`) and substantive mathematical expansions of existing entry directories (`[Extended]`) in `aimbit-ni/math`.
 
+## 2026-12-30
+
+- **`[New]` [`tundra-kernel-contracts`](entries/tundra-kernel-contracts/)** (`TundraAudit`, **777 proofs**). Audits Tundra v0.2.2 across ten domain modules, including routed LoRA overflow, GGUF control vectors, speculative sampling, warp reductions, Gated DeltaNet, QSA and numerical error bounds. Includes the C++ simulator, positional benchmark and Apple M1 Max verification report. The collection now contains **1,723 proofs in four entries**.
+
 ## 2026-12-29
 
 - **`[New]` [`multifloat-arithmetic`](entries/multifloat-arithmetic/)** (`MfAudit`, **363 proofs**): specification audit of Zenodo `25727245`, formal proof of the 64-bit unsigned wraparound bug in `bsmf/mf16.hpp` (`rshift_nearest`), sharp `S_min = 26` 5-bit Barrett division threshold, complete `MF5-U` classification (`H = 2, R = 8`), sharp consecutive-integer (`≤ 2^24`) 4-pass `FP8 E4M3 → FP32` cutoff (`N = 506`), and `sm_80` Tensor Core swizzle/fragment injectivity theorems (companion `sm80_mma/` headers bundled under `Apache-2.0`).
