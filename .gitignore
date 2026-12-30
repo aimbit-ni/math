@@ -17,3 +17,4 @@ build/
 **/sim/verify_cuda_sm86
 **/bench_positional/compare_positional
 **/bench_positional/results.txt.??????
+**/verify/audit

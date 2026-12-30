@@ -2,7 +2,15 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The four entries contain **1,723 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The five entries contain **2,161 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+
+---
+
+## Recommender Systems
+
+### [Candidate Isolation, Ranking and Graph Mass in the X Recommendation Algorithm](entries/x-recommendation-algorithm/)
+- **Library:** `XAlgoAudit` (**438 public proofs**)
+- **Abstract:** Audits `xai-org/x-algorithm` at `303c941`. The library establishes reindexing invariance for isolated attention, a determinant formula for completed greedy factorizations and an exact graph mass loss identity. Counterexamples cover mixed history tiles, an indefinite similarity matrix, positional score misalignment, repeated deletion markers and approximate cosine inflation. Further results characterize stable visibility ties, signed expiry and isotonic pooling. The [witness report](entries/x-recommendation-algorithm/FINDINGS_AND_WITNESSES.md) connects the models to pinned source lines and [C++17 tests](entries/x-recommendation-algorithm/verify/).
 
 ---
 

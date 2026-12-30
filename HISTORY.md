@@ -4,7 +4,8 @@ Chronological record of newly added developments (`[New]`) and substantive mathe
 
 ## 2026-12-30
 
-- **`[New]` [`tundra-kernel-contracts`](entries/tundra-kernel-contracts/)** (`TundraAudit`, **777 proofs**). Audits Tundra v0.2.2 across ten domain modules, including routed LoRA overflow, GGUF control vectors, speculative sampling, warp reductions, Gated DeltaNet, QSA and numerical error bounds. Includes the C++ simulator, positional benchmark and Apple M1 Max verification report. The collection now contains **1,723 proofs in four entries**.
+- **`[New]` [`x-recommendation-algorithm`](entries/x-recommendation-algorithm/)** (`XAlgoAudit`, **438 proofs**). Audits `xai-org/x-algorithm` at `303c941` across eight domain modules. Includes the Phoenix mixed-tile counterexample, DPP cutoff and graph mass loss witnesses, a source-level report and a standalone C++17 suite. The collection now contains **2,161 proofs in five entries**.
+- **`[New]` [`tundra-kernel-contracts`](entries/tundra-kernel-contracts/)** (`TundraAudit`, **777 proofs**). Audits Tundra v0.2.2 across ten domain modules, including routed LoRA overflow, GGUF control vectors, speculative sampling, warp reductions, Gated DeltaNet, QSA and numerical error bounds. Includes the C++ simulator, positional benchmark and Apple M1 Max verification report. This brought the collection to **1,723 proofs in four entries**.
 
 ## 2026-12-29
 
