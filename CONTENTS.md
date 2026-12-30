@@ -2,7 +2,15 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The five entries contain **2,161 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The six entries contain **2,335 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+
+---
+
+## Cryptography & Hash Function Analysis
+
+### [Step-Reduced and RFC 1320 Padded MD4 Preimage Theorems](entries/md4-preimage-theorems/)
+- **Library:** `MD4Preimage` (**174 public proofs**)
+- **Abstract:** Formalizes the RFC 1320 MD4 compression and length-padded hash specification (verifying `IV_std` identities and all seven Appendix A.5 48-step test vectors) across both feed-forward and non-feed-forward truncation conventions, together with five constructive preimage theorems up to 45 of 48 steps. At 39 steps, proves equivalence between a 5-stage Kogge–Stone parallel-prefix borrow circuit and the 32-bit sequential borrow recurrence, establishes the exact bit-level feasibility criterion for the coupled two-word Round-2 core, and proves soundness, injectivity, and surjectivity of its `(u, v)` submask parameterization alongside exact 39-step closure. Moving register pins into three stride-4 columns of Round 1 yields necessary-and-sufficient (`↔`) 40–44-step single-loop subspace closure and zero-cross-term 45-step meet-in-the-middle decoupling at step 28. Establishes little-endian byte round-trip and 55-byte / 119-byte RFC 1320 padding block equivalences, proving full padded preimage theorems at 40 steps (single-block, 55 bytes) and 45 steps (two-block, 119 bytes), and evaluates six concrete benchmark preimage witnesses with `N ± 1` negative controls directly in the Lean kernel.
 
 ---
 

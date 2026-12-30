@@ -1,5 +1,5 @@
 name = "math"
-defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit"]
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage"]
 moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
 
 [[require]]
@@ -31,3 +31,8 @@ roots = ["TundraAudit"]
 name = "XAlgoAudit"
 srcDir = "entries/x-recommendation-algorithm"
 roots = ["XAlgoAudit"]
+
+[[lean_lib]]
+name = "MD4Preimage"
+srcDir = "entries/md4-preimage-theorems"
+roots = ["MD4Preimage"]
