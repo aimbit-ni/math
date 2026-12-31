@@ -1,5 +1,5 @@
 name = "math"
-defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit", "PlatonicRep", "LegacyOfStars"]
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit", "PlatonicRep", "LegacyOfStars", "PtxSim"]
 moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
 
 [[require]]
@@ -51,3 +51,8 @@ roots = ["PlatonicRep"]
 name = "LegacyOfStars"
 srcDir = "entries/legacy-of-stars"
 roots = ["LegacyOfStars"]
+
+[[lean_lib]]
+name = "PtxSim"
+srcDir = "entries/ptx-sim-verification"
+roots = ["PtxSim"]
