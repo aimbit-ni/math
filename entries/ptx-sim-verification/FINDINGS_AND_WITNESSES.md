@@ -1,8 +1,8 @@
 # Findings and witnesses for ptx-sim
 
-**Revisions.** `aimbit-ni/ptx-sim` [`v0.1.0` at `9d59ac9`](https://github.com/aimbit-ni/ptx-sim/tree/9d59ac9b7f13a145fd0a51fa9265739cce2a94a5) and [`v0.2.0` at `24b8292ab32a74de2e4517e6be94e3104e5cc672`](https://github.com/aimbit-ni/ptx-sim/tree/24b8292ab32a74de2e4517e6be94e3104e5cc672). Links point to `include/ptx_sim/ptx_sim.hpp` at these commits. The [Lean library](PtxSim.lean) and the [C++17 suite](verify/) are MIT-licensed, as is the simulator. All three have the same author.
+**Revisions.** `aimbit-ni/ptx-sim` [`v0.1.0` at `9d59ac9`](https://github.com/aimbit-ni/ptx-sim/tree/9d59ac9b7f13a145fd0a51fa9265739cce2a94a5), [`v0.2.0` at `24b8292ab32a74de2e4517e6be94e3104e5cc672`](https://github.com/aimbit-ni/ptx-sim/tree/24b8292ab32a74de2e4517e6be94e3104e5cc672) and [`v0.2.1` at `e8f4ba5911362c28804f83b75e154d046b041c19`](https://github.com/aimbit-ni/ptx-sim/tree/e8f4ba5911362c28804f83b75e154d046b041c19). Links point to `include/ptx_sim/ptx_sim.hpp` at these commits. The [Lean library](PtxSim.lean) and the [C++17 suite](verify/) are MIT-licensed, as is the simulator. All three have the same author.
 
-**Reading the evidence.** Theorems without a prefix are in `PtxSim.Formal.Counterexamples`. The prefixes `Arith.` and `Pipeline.` stand for `PtxSim.Formal.Arith.` and `PtxSim.Formal.Pipeline.`. Lean checks models of the source, not the C++ itself. During the audit, native programs reproduced all five defects on the unmodified `v0.1.0` header. The bundled suite contains only the `v0.2.0` header and checks the repaired behavior.
+**Reading the evidence.** Theorems without a prefix are in `PtxSim.Formal.Counterexamples`. The prefixes `Arith.` and `Pipeline.` stand for `PtxSim.Formal.Arith.` and `PtxSim.Formal.Pipeline.`. Lean checks models of the source, not the C++ itself. During the audit, native programs reproduced the first five defects on the unmodified `v0.1.0` header. The bundled suite contains only the `v0.2.1` header and checks the repaired behavior. Between `v0.2.0` and `v0.2.1`, the headers differ only in the version number and the wait count of section 6.
 
 ## 1. Shuffle operands above 31
 
@@ -73,10 +73,43 @@ An unswizzled `ldmatrix.x1` with a 32-byte row stride shows the difference. Sixt
 
 `v0.1.0` had no counter for replays. This was a gap in the metric and not a wrong count. Neither counter is calibrated against hardware.
 
+## 6. Wait counts above seven
+
+The host simulator only rejected negative counts, in [`v0.1.0` lines 714-722](https://github.com/aimbit-ni/ptx-sim/blob/9d59ac9b7f13a145fd0a51fa9265739cce2a94a5/include/ptx_sim/ptx_sim.hpp#L714-L722) and still in [`v0.2.0` lines 815-824](https://github.com/aimbit-ni/ptx-sim/blob/24b8292ab32a74de2e4517e6be94e3104e5cc672/include/ptx_sim/ptx_sim.hpp#L815-L824). The device bridge of `v0.2.0` accepts 0 to 7: its template has a `static_assert`, and its run-time version traps on any other count ([`cuda_bridge.cuh` lines 131-156](https://github.com/aimbit-ni/ptx-sim/blob/24b8292ab32a74de2e4517e6be94e3104e5cc672/include/ptx_sim/cuda_bridge.cuh#L131-L156)). A kernel could pass on the host and fail on the device.
+
+| Count | Host in `v0.2.0` | Device bridge | Host in `v0.2.1` |
+|---:|---|---|---|
+| -1 | Error | Rejected | Error |
+| 0 to 7 | Accepted | Accepted | Accepted |
+| 8 and above | **Accepted** | Rejected | Error |
+
+The witness is the count 8 (`v020_accepts_wait_group_8`), and the defect consists of exactly the counts above seven (`v020_wait_group_defect_iff`). [`v0.2.1` lines 815-824](https://github.com/aimbit-ni/ptx-sim/blob/e8f4ba5911362c28804f83b75e154d046b041c19/include/ptx_sim/ptx_sim.hpp#L815-L824) checks both ends, so host and device agree on every integer (`v021_wait_group_matches_ptx`).
+
+The name `ptxValidWaitGroup` in the Lean file stands for the range of the device bridge. The published [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/) describes the operand as an integer constant and states no upper bound.
+
+## 7. Model gaps closed for v0.2.1
+
+A review of this library found three places where the models covered less than the simulator does. The simulator itself was correct in all three.
+
+**Checks on writes.** `Pipeline.Cta.step` accepts every operation, while the simulator throws in [`check_smem_write`, lines 311-320](https://github.com/aimbit-ni/ptx-sim/blob/e8f4ba5911362c28804f83b75e154d046b041c19/include/ptx_sim/ptx_sim.hpp#L311-L320). `Pipeline.Cta.stepChecked` and `Pipeline.Cta.runChecked` now return `none` in these cases.
+
+| Trace on one address | Simulator | Theorem |
+|---|---|---|
+| Two copies without a wait, from any two threads | `overlapping in-flight cp.async` | `Pipeline.duplicate_issue_rejected` |
+| Thread 0 lands its copy, then thread 1 copies | `unsynchronized cp.async overwrite` | `Pipeline.unsynced_overwrite_rejected` |
+| Thread 0 lands its copy, then copies again | Accepted | `Pipeline.self_overwrite_accepted` |
+| Thread 0 lands its copy, a CTA barrier follows, then thread 1 copies | Accepted | `Pipeline.cta_barrier_overwrite_accepted` |
+
+In every reachable state of the double-buffered pipeline, all enabled prefetches and waits pass these checks (`Pipeline.reachable_writes_checked`). Every reachable state is therefore the result of a run without an exception (`Pipeline.reachable_run_checked`).
+
+**Pipelines without tiles.** The earlier model prefetched tile 0 even when there was none. `prefetchFirst` now requires `0 < tiles`, and the new step `finishEmpty` ends an empty pipeline. No copy is ever issued, landed or recorded (`Pipeline.reachable_zero_tiles`).
+
+**INT8 fragments of `m16n8k16`.** The earlier theorems described only the 16-bit packing, with 4 registers of 2 elements for A and 2 registers of 2 elements for B. INT8 packs 2 registers of 4 bytes for A and 1 register of 4 bytes for B ([lines 1008-1011](https://github.com/aimbit-ni/ptx-sim/blob/e8f4ba5911362c28804f83b75e154d046b041c19/include/ptx_sim/ptx_sim.hpp#L1008-L1011)). `PtxSim.Formal.m16n8k16Int8ABijection`, `PtxSim.Formal.m16n8k16Int8ACoverage` and their B counterparts prove that this packing is a bijection too.
+
 ## Theorem count
 
-The library has 636 theorems: 19 on layouts, 406 on arithmetic, 193 on the pipeline and 18 witnesses. All are public. An automated audit classifies 183 as headline and 453 as helper. The manifest also checks the seven generated field projections of `Pipeline.Inv`, 643 constants in all. The kernel reports only `propext`, `Classical.choice` and `Quot.sound`.
+The library has 807 theorems: 23 on layouts, 406 on arithmetic, 357 on the pipeline and 21 witnesses. All are public. An automated audit classifies 229 as headline and 578 as helper. The manifest also checks the seven generated field projections of `Pipeline.Inv`, 814 constants in all. The kernel reports only `propext`, `Classical.choice` and `Quot.sound`.
 
 ## Reproduction and limits
 
-Run the [verification commands](README.md#verification) from the collection root. The [test guide](verify/README.md) lists the seven groups. The models leave out byte-range overlap of copies, floating-point accumulation, timing and divergent control flow. No result was measured on a GPU.
+Run the [verification commands](README.md#verification) from the collection root. The [test guide](verify/README.md) lists the eight groups. The models leave out byte-range overlap of copies, floating-point accumulation, timing and divergent control flow. No result was measured on a GPU.

@@ -2,7 +2,7 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The ten entries contain **4,974 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The ten entries contain **5,145 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
 
 ---
 
@@ -45,8 +45,8 @@ The ten entries contain **4,974 source proofs** across the domains below. Chrono
 ## Computer Arithmetic & Hardware Architecture
 
 ### [Shuffles, Async Copies and Tensor Core Layouts of the PTX Simulator ptx-sim](entries/ptx-sim-verification/)
-- **Library:** `PtxSim` (**636 public proofs**)
-- **Abstract:** Audits the C++17 simulator `aimbit-ni/ptx-sim` from `v0.1.0` at `9d59ac9` to `v0.2.0` at `24b8292` in four pure Lean 4 modules with zero external imports. Eighteen witnesses cover five defects of `v0.1.0`: shuffle operands above 31, masks that name missing lanes, untracked `cp.async` hazards, unchecked shared-memory pointers and the lack of a replay counter. For the repaired models, the library proves that all `mma.sync` fragments are bijections, that the four `shfl.sync` modes match the PTX ISA pseudocode, that integer dot products fit in `Int32` and that the small-float decoders are exact. An induction over all reachable states shows that a double-buffered `cp.async` pipeline raises no alarm. The library also proves a limit of `v0.2.0`: a load that runs before the copy is issued goes unreported. The [witness report](entries/ptx-sim-verification/FINDINGS_AND_WITNESSES.md) links the models to pinned source lines and [C++17 tests](entries/ptx-sim-verification/verify/).
+- **Library:** `PtxSim` (**807 public proofs**)
+- **Abstract:** Audits the C++17 simulator `aimbit-ni/ptx-sim` from `v0.1.0` at `9d59ac9` through `v0.2.0` at `24b8292` to `v0.2.1` at `e8f4ba5911362c28804f83b75e154d046b041c19` in four pure Lean 4 modules with zero external imports. Twenty-one witnesses cover six defects. Five belong to `v0.1.0`: shuffle operands above 31, masks that name missing lanes, untracked `cp.async` hazards, unchecked shared-memory pointers and the lack of a replay counter. The sixth, a host wait count without the upper bound 7 of the device bridge, lasted until `v0.2.1`. For the repaired models, the library proves that all `mma.sync` fragments are bijections, including both packings of `m16n8k16`, that the four `shfl.sync` modes match the PTX ISA pseudocode, that integer dot products fit in `Int32` and that the small-float decoders are exact. An induction over all reachable states shows that a double-buffered `cp.async` pipeline raises no alarm and that the simulator accepts each of its steps, for any number of threads and tiles including zero. The library also proves a limit of the detector: a load that runs before the copy is issued goes unreported. The [witness report](entries/ptx-sim-verification/FINDINGS_AND_WITNESSES.md) links the models to pinned source lines and [C++17 tests](entries/ptx-sim-verification/verify/).
 
 ### [Tundra Kernel Contracts, Counterexamples, and Numerical Stability](entries/tundra-kernel-contracts/)
 - **Library:** `TundraAudit` (**776 proofs** including 16 private helpers)

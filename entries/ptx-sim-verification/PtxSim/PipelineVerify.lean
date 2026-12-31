@@ -516,6 +516,373 @@ theorem partial_masks_are_conservative :
     ((Cta.init 32).run [.issue 0 7, .commit 0, .wait 0 0,
       .syncWarp 0 3, .syncWarp 0 6]).checkSmemRead 2 7 = true := by rfl
 
+/-! ## Checked execution
+
+`Cta.step` accepts every operation. The simulator does not: it throws on a hazardous copy and
+on a wait count above seven. `Cta.stepChecked` returns `none` in these cases. -/
+
+namespace Cta
+
+/-- `check_smem_write`: `true` if a copy into `a` is in flight anywhere in the CTA, or if
+`writer` may not see a landed copy to `a` yet. -/
+def checkSmemWrite (c : Cta) (writer a : Nat) : Bool :=
+  c.inflightAt a || c.recordHazard writer a
+
+/-- The counts that `cp_async_wait_group` accepts since v0.2.1. A `Nat` is never negative. -/
+def validWaitCount (n : Nat) : Bool := decide (n ≤ 7)
+
+/-- One operation as the simulator runs it. `none` stands for an exception. -/
+def stepChecked (c : Cta) : Op → Option Cta
+  | .issue t a => if t < c.count && !c.checkSmemWrite t a then some (c.step (.issue t a)) else none
+  | .commit t => if t < c.count then some (c.step (.commit t)) else none
+  | .wait t n => if t < c.count && validWaitCount n then some (c.step (.wait t n)) else none
+  | .syncWarp wid mask => some (c.step (.syncWarp wid mask))
+  | .syncThreads => some (c.step .syncThreads)
+
+/-- The first rejected operation ends the run. -/
+def runChecked : Cta → List Op → Option Cta
+  | c, [] => some c
+  | c, op :: ops =>
+      match c.stepChecked op with
+      | some c' => runChecked c' ops
+      | none => none
+
+end Cta
+
+theorem stepChecked_eq_step (c c' : Cta) (op : Op) (h : c.stepChecked op = some c') :
+    c' = c.step op := by
+      simp only [Cta.step, Cta.stepChecked] at *
+      grind (splits := 4) (ematch := 3)
+
+theorem runChecked_cons (c c' : Cta) (op : Op) (ops : List Op) (h : c.stepChecked op = some c') :
+    c.runChecked (op :: ops) = c'.runChecked ops := by simp [Cta.runChecked, h]
+
+theorem runChecked_cons_none (c : Cta) (op : Op) (ops : List Op) (h : c.stepChecked op = none) :
+    c.runChecked (op :: ops) = none := by simp [Cta.runChecked, h]
+
+/-- An accepted run ends in the same state as the unchecked one. -/
+theorem runChecked_eq_run (ops : List Op) (c c' : Cta) (h : c.runChecked ops = some c') :
+    c' = c.run ops := by
+      fun_induction Cta.runChecked c ops <;> simp_all [Cta.run]
+      rename_i c op ops c'1 h1 h_1
+      have h_inst := stepChecked_eq_step c c'1 op h1
+      simp only [h_inst]
+
+/-- A copy into an address that already has one in flight is rejected, whoever issues it. -/
+theorem inflight_issue_rejected (c : Cta) (t u a : Nat) (ht : t < c.count)
+    (ha : a ∈ (c.queue t).inflight) : c.stepChecked (.issue u a) = none := by
+      simp [Cta.stepChecked]
+      simp [Cta.checkSmemWrite]
+      grind [Cta.inflightAt]
+
+theorem issue_accepted (c : Cta) (t a : Nat) (ht : t < c.count)
+    (clear : c.checkSmemWrite t a = false) :
+    c.stepChecked (.issue t a) = some (c.step (.issue t a)) := by
+      cases c
+      simp only [Cta.stepChecked, Cta.step, Cta.checkSmemWrite] at *
+      grind
+
+theorem issue_blocked (c : Cta) (t a : Nat) (hazard : c.checkSmemWrite t a = true) :
+    c.stepChecked (.issue t a) = none := by simp [Cta.stepChecked, hazard]
+
+theorem commit_accepted (c : Cta) (t : Nat) (ht : t < c.count) :
+    c.stepChecked (.commit t) = some (c.step (.commit t)) := by
+      cases c
+      simp only [Cta.stepChecked] at *
+      grind
+
+/-- A writer and a single reader face the same test, as in the simulator. -/
+theorem checkSmemWrite_eq_read (c : Cta) (t a : Nat) :
+    c.checkSmemWrite t a = c.checkSmemRead t a := by simp [Cta.checkSmemWrite, Cta.checkSmemRead]
+
+theorem init_write_clear (count t a : Nat) : (Cta.init count).checkSmemWrite t a = false := by
+  (
+    unfold PtxSim.Formal.Pipeline.Cta.checkSmemWrite PtxSim.Formal.Pipeline.Cta.init
+    unfold PtxSim.Formal.Pipeline.Cta.inflightAt PtxSim.Formal.Pipeline.AsyncState.empty PtxSim.Formal.Pipeline.Cta.recordHazard
+    unfold PtxSim.Formal.Pipeline.AsyncState.inflight PtxSim.Formal.Pipeline.RetiredCopy.visibleTo
+    simp
+  )
+
+theorem issue_in_flight (c : Cta) (t a : Nat) :
+    a ∈ ((c.step (.issue t a)).queue t).inflight := by
+      cases c
+      simp only [AsyncState.inflight, Cta.step, Cta.setQueue, AsyncState.issue] at *
+      grind
+
+/-- The state after thread `t` has committed one copy into `a`. -/
+def issuedCta (count t a : Nat) : Cta :=
+  ((Cta.init count).step (.issue t a)).step (.commit t)
+
+/-- The same state once `t` has waited for the copy. -/
+def landedCta (count t a : Nat) : Cta := (issuedCta count t a).step (.wait t 0)
+
+theorem issue_commit_queue (c : Cta) (t a u : Nat) :
+    ((c.step (.issue t a)).step (.commit t)).queue u = if u = t then
+      ⟨(c.queue t).committed ++ [(c.queue t).current ++ [a]], [], (c.queue t).retired⟩
+    else c.queue u := by
+      cases c
+      simp only [Cta.step, Cta.setQueue, AsyncState.issue, AsyncState.commitGroup] at *
+      grind
+
+theorem issued_queue_self (count t a : Nat) :
+    (issuedCta count t a).queue t = ⟨[[a]], [], []⟩ := by
+      simp [PtxSim.Formal.Pipeline.issuedCta, PtxSim.Formal.Pipeline.issue_commit_queue]
+      refine ⟨?_, ?_⟩
+      · first | assumption | rfl | contradiction
+      · first | assumption | rfl | contradiction
+
+theorem issue_commit_other (c : Cta) (t a u : Nat) (ne : u ≠ t) :
+    ((c.step (.issue t a)).step (.commit t)).queue u = c.queue u := by
+      rw [issue_commit_queue]
+      grind (splits := 4) (ematch := 3)
+
+theorem init_queue_empty (count u : Nat) : (Cta.init count).queue u = AsyncState.empty := by rfl
+
+theorem issued_queue_other (count t a u : Nat) (ne : u ≠ t) :
+    (issuedCta count t a).queue u = AsyncState.empty := by exact issue_commit_other _ t a u ne
+
+theorem issued_rest (count t a : Nat) :
+    (issuedCta count t a).count = count ∧ (issuedCta count t a).records = [] := by
+      refine ⟨?_, ?_⟩
+      · rfl
+      · rfl
+
+theorem landing_zero (c : Cta) (t : Nat) :
+    c.landing t 0 = (c.queue t).committed.flatten := by simp [Cta.landing]
+
+theorem issued_landing (count t a : Nat) : (issuedCta count t a).landing t 0 = [a] := by
+  rw [landing_zero]
+  simp [issued_queue_self]
+
+theorem wait_zero_queue_self (c : Cta) (t : Nat) : (c.step (.wait t 0)).queue t =
+    ⟨[], (c.queue t).current, (c.queue t).retired ++ (c.queue t).committed.flatten⟩ := by
+      simp only [Cta.step, Cta.setQueue] at *
+      grind [AsyncState.waitGroup]
+
+theorem wait_queue_other (c : Cta) (t u n : Nat) (ne : u ≠ t) :
+    (c.step (.wait t n)).queue u = c.queue u := by
+      cases c
+      simp only [Cta.step, Cta.setQueue] at *
+      grind
+
+theorem landed_queue_self (count t a : Nat) :
+    (landedCta count t a).queue t = ⟨[], [], [a]⟩ := by simp [landedCta, issued_queue_self, wait_zero_queue_self]
+
+theorem landed_queue_other (count t a u : Nat) (ne : u ≠ t) :
+    (landedCta count t a).queue u = AsyncState.empty := by grind [landedCta, issued_queue_other, wait_queue_other]
+
+theorem fresh_append (t a : Nat) (rs : List RetiredCopy) (as : List Nat) (h1 : rs = [])
+    (h2 : as = [a]) : rs ++ as.map (RetiredCopy.fresh t) = [RetiredCopy.fresh t a] := by
+      subst h1
+      subst h2
+      rfl
+
+theorem landed_records (count t a : Nat) :
+    (landedCta count t a).records = [RetiredCopy.fresh t a] := by exact fresh_append t a _ _ (issued_rest count t a).2 (issued_landing count t a)
+
+theorem landed_queue (count t a u : Nat) : (landedCta count t a).queue u =
+    if u = t then ⟨[], [], [a]⟩ else AsyncState.empty := by grind [PtxSim.Formal.Pipeline.landedCta, PtxSim.Formal.Pipeline.AsyncState.empty, PtxSim.Formal.Pipeline.issued_queue_self, PtxSim.Formal.Pipeline.issue_commit_queue, PtxSim.Formal.Pipeline.landed_queue_self, PtxSim.Formal.Pipeline.landed_queue_other, PtxSim.Formal.Pipeline.wait_zero_queue_self, PtxSim.Formal.Pipeline.issued_queue_other, PtxSim.Formal.Pipeline.issued_landing, PtxSim.Formal.Pipeline.init_queue_empty]
+
+theorem landed_no_inflight (count t a u : Nat) :
+    ((landedCta count t a).queue u).inflight = [] := by grind [AsyncState.inflight, AsyncState.empty, landed_queue]
+
+theorem landed_inflight (count t a b : Nat) :
+    (landedCta count t a).inflightAt b = false := by
+      rw [inflightAt_false_iff]
+      have := @landed_no_inflight
+      grind (splits := 4) (ematch := 3)
+
+theorem runChecked_three (c c1 c2 c3 : Cta) (o1 o2 o3 : Op) (ops : List Op)
+    (h1 : c.stepChecked o1 = some c1) (h2 : c1.stepChecked o2 = some c2)
+    (h3 : c2.stepChecked o3 = some c3) :
+    c.runChecked (o1 :: o2 :: o3 :: ops) = c3.runChecked ops := by simp [Cta.runChecked, h1, h2, h3]
+
+theorem init_issue_accepted (count t a : Nat) (ht : t < count) :
+    (Cta.init count).stepChecked (.issue t a) =
+      some ((Cta.init count).step (.issue t a)) := by exact issue_accepted _ t a ht (init_write_clear count t a)
+
+theorem init_commit_accepted (count t a : Nat) (ht : t < count) :
+    ((Cta.init count).step (.issue t a)).stepChecked (.commit t) =
+      some (issuedCta count t a) := by exact commit_accepted _ t ht
+
+theorem wait_accepted (c : Cta) (t n : Nat) (hn : n ≤ 7) (ht : t < c.count) :
+    c.stepChecked (.wait t n) = some (c.step (.wait t n)) := by
+      simp [Cta.stepChecked, Cta.step]
+      refine ⟨?_, ?_⟩
+      · assumption
+      · simp_all [Cta.validWaitCount]
+
+theorem wait_rejected (c : Cta) (t n : Nat) (hn : 7 < n) :
+    c.stepChecked (.wait t n) = none := by
+      (
+        unfold PtxSim.Formal.Pipeline.Cta.stepChecked
+        unfold PtxSim.Formal.Pipeline.Cta.checkSmemWrite PtxSim.Formal.Pipeline.Cta.step PtxSim.Formal.Pipeline.Cta.validWaitCount
+        grind
+      )
+
+theorem wait_zero_accepted (c : Cta) (t : Nat) (ht : t < c.count) :
+    c.stepChecked (.wait t 0) = some (c.step (.wait t 0)) := by
+      (
+        cases c
+        simp only [PtxSim.Formal.Pipeline.Cta.stepChecked, PtxSim.Formal.Pipeline.Cta.validWaitCount] at *
+        grind
+      )
+
+theorem issued_wait_accepted (count t a : Nat) (ht : t < count) :
+    (issuedCta count t a).stepChecked (.wait t 0) = some (landedCta count t a) := by exact wait_zero_accepted _ t ht
+
+theorem land_run (count t a : Nat) (ht : t < count) (ops : List Op) :
+    (Cta.init count).runChecked (.issue t a :: .commit t :: .wait t 0 :: ops) =
+      (landedCta count t a).runChecked ops := by exact runChecked_three _ _ _ _ _ _ _ ops (init_issue_accepted count t a ht) (init_commit_accepted count t a ht) (issued_wait_accepted count t a ht)
+
+theorem fresh_visible_iff (t u a : Nat) :
+    (RetiredCopy.fresh t a).visibleTo u = true ↔ t = u := by
+      (
+        constructor
+        · intro a1
+          grind [PtxSim.Formal.Pipeline.RetiredCopy.visibleTo, PtxSim.Formal.Pipeline.RetiredCopy.fresh]
+        · intro a1
+          subst a1
+          simp_all [PtxSim.Formal.Pipeline.RetiredCopy.visibleTo, PtxSim.Formal.Pipeline.RetiredCopy.fresh]
+      )
+
+theorem fresh_record_hazard (c : Cta) (t u a : Nat) (h : c.records = [RetiredCopy.fresh t a]) :
+    c.recordHazard u a = !(RetiredCopy.fresh t a).visibleTo u := by simp_all [Cta.recordHazard, RetiredCopy.fresh]
+
+theorem landed_recordHazard (count t u a : Nat) :
+    (landedCta count t a).recordHazard u a = !(RetiredCopy.fresh t a).visibleTo u := by exact fresh_record_hazard _ t u a (landed_records count t a)
+
+theorem write_of_quiet (c : Cta) (u a : Nat) (h : c.inflightAt a = false) :
+    c.checkSmemWrite u a = c.recordHazard u a := by simp [Cta.checkSmemWrite, h]
+
+theorem landed_write (count t u a : Nat) :
+    (landedCta count t a).checkSmemWrite u a = !(RetiredCopy.fresh t a).visibleTo u := by simp only [write_of_quiet, landed_inflight, landed_recordHazard]
+
+/-- Before any barrier, a landed copy blocks every thread except its writer. -/
+theorem landed_write_iff (count t u a : Nat) :
+    (landedCta count t a).checkSmemWrite u a = false ↔ t = u := by
+      constructor
+      · have := @landed_write
+        have := @fresh_visible_iff
+        grind (splits := 4) (ematch := 3)
+      · intro h
+        subst h
+        rw [landed_write]
+        simp [fresh_visible_iff]
+
+theorem barrier_write (c : Cta) (u a : Nat) (h : c.inflightAt a = false) :
+    (c.step .syncThreads).checkSmemWrite u a = false := by exact check_of_parts _ u a h (barrier_recordHazard c u a)
+
+theorem landed_barrier_clear (count t u a b : Nat) :
+    ((landedCta count t a).step .syncThreads).checkSmemWrite u b = false := by exact barrier_write _ u b (landed_inflight count t a b)
+
+theorem runChecked_single (c c' : Cta) (op : Op) (h : c.stepChecked op = some c') :
+    c.runChecked [op] = some c' := by exact runChecked_cons c c' op _ h
+
+theorem runChecked_second_none (c c1 : Cta) (o1 o2 : Op) (h1 : c.stepChecked o1 = some c1)
+    (h2 : c1.stepChecked o2 = none) : c.runChecked [o1, o2] = none := by simp [Cta.runChecked, h1, h2]
+
+theorem land_then_none (count t a : Nat) (op : Op) (ht : t < count)
+    (h : (landedCta count t a).stepChecked op = none) :
+    (Cta.init count).runChecked [.issue t a, .commit t, .wait t 0, op] = none := by
+      rw [land_run]
+      · apply runChecked_cons_none <;> assumption
+      · exact of_eq_true (eq_true ht)
+
+theorem land_then_some (count t a : Nat) (op : Op) (c : Cta) (ht : t < count)
+    (h : (landedCta count t a).stepChecked op = some c) :
+    (Cta.init count).runChecked [.issue t a, .commit t, .wait t 0, op] = some c := by
+      rw [PtxSim.Formal.Pipeline.land_run]
+      · apply PtxSim.Formal.Pipeline.runChecked_single <;> assumption
+      · exact of_eq_true (eq_true ht)
+
+theorem runChecked_barrier (c c' : Cta) (op : Op)
+    (h : (c.step .syncThreads).stepChecked op = some c') :
+    c.runChecked [.syncThreads, op] = some c' := by exact runChecked_single _ c' op h
+
+theorem land_barrier_then (count t a : Nat) (op : Op) (c : Cta) (ht : t < count)
+    (h : ((landedCta count t a).step .syncThreads).stepChecked op = some c) :
+    (Cta.init count).runChecked [.issue t a, .commit t, .wait t 0, .syncThreads, op] =
+      some c := by
+        rw [PtxSim.Formal.Pipeline.land_run]
+        · apply PtxSim.Formal.Pipeline.runChecked_barrier <;> assumption
+        · exact of_eq_true (eq_true ht)
+
+theorem fresh_hidden (t u a : Nat) (ne : t ≠ u) :
+    (RetiredCopy.fresh t a).visibleTo u = false := by
+      have := @PtxSim.Formal.Pipeline.fresh_visible_iff
+      simp only [PtxSim.Formal.Pipeline.RetiredCopy.visibleTo, PtxSim.Formal.Pipeline.RetiredCopy.fresh] at *
+      have hc0 := this t u a
+      grind
+
+theorem landed_write_blocked (count t u a : Nat) (ne : t ≠ u) :
+    (landedCta count t a).checkSmemWrite u a = true := by
+      rw [landed_write]
+      rw [fresh_hidden]
+      · simp
+      · intro h
+        subst h
+        exact ne (Eq.refl t)
+
+theorem landed_issue_blocked (count t u a : Nat) (ne : t ≠ u) :
+    (landedCta count t a).stepChecked (.issue u a) = none := by exact issue_blocked _ u a (landed_write_blocked count t u a ne)
+
+theorem landed_self_issue (count t a : Nat) (ht : t < count) :
+    (landedCta count t a).stepChecked (.issue t a) =
+      some ((landedCta count t a).step (.issue t a)) := by exact issue_accepted _ t a ht ((landed_write_iff count t t a).2 rfl)
+
+theorem landed_barrier_issue (count t u a : Nat) (hu : u < count) :
+    ((landedCta count t a).step .syncThreads).stepChecked (.issue u a) =
+      some (((landedCta count t a).step .syncThreads).step (.issue u a)) := by exact issue_accepted _ u a hu (landed_barrier_clear count t u a a)
+
+theorem isSome_of_eq (o : Option Cta) (c : Cta) (h : o = some c) : o.isSome = true := by
+  subst h
+  rfl
+
+theorem duplicate_after_issue (count t u a : Nat) (ht : t < count) :
+    ((Cta.init count).step (.issue t a)).stepChecked (.issue u a) = none := by exact inflight_issue_rejected _ t u a ht (issue_in_flight _ t a)
+
+/-- Two copies into one address without a wait: "overlapping in-flight cp.async". -/
+theorem duplicate_issue_rejected (count t u a : Nat) (ht : t < count) :
+    (Cta.init count).runChecked [.issue t a, .issue u a] = none := by exact runChecked_second_none _ _ _ _ (init_issue_accepted count t a ht) (duplicate_after_issue count t u a ht)
+
+/-- The same for any two threads: without a barrier only the writer may overwrite its copy. -/
+theorem unsynced_overwrite_rejected_any (count t u a : Nat) (ht : t < count) (ne : t ≠ u) :
+    (Cta.init count).runChecked [.issue t a, .commit t, .wait t 0, .issue u a] = none := by exact land_then_none count t a _ ht (landed_issue_blocked count t u a ne)
+
+/-- Thread 1 overwrites the landed copy of thread 0 without a barrier:
+"unsynchronized cp.async overwrite". -/
+theorem unsynced_overwrite_rejected (count a : Nat) (h : 2 ≤ count) :
+    (Cta.init count).runChecked [.issue 0 a, .commit 0, .wait 0 0, .issue 1 a] = none := by
+      apply unsynced_overwrite_rejected_any
+      · omega
+      · intro h1
+        contradiction
+
+/-- A thread may overwrite its own landed copy without a barrier. -/
+theorem self_overwrite_accepted (count a : Nat) (h : 0 < count) :
+    ((Cta.init count).runChecked
+      [.issue 0 a, .commit 0, .wait 0 0, .issue 0 a]).isSome = true := by exact isSome_of_eq ((Cta.init count).runChecked [Op.issue 0 a, Op.commit 0, Op.wait 0 0, Op.issue 0 a]) ((landedCta count 0 a).step (Op.issue 0 a)) (land_then_some count 0 a (Op.issue 0 a) ((landedCta count 0 a).step (Op.issue 0 a)) h (landed_self_issue count 0 a h))
+
+theorem barrier_overwrite_runs (count t u a : Nat) (ht : t < count) (hu : u < count) :
+    (Cta.init count).runChecked [.issue t a, .commit t, .wait t 0, .syncThreads, .issue u a] =
+      some (((landedCta count t a).step .syncThreads).step (.issue u a)) := by exact land_barrier_then count t a _ _ ht (landed_barrier_issue count t u a hu)
+
+/-- The same for any two threads. -/
+theorem cta_barrier_overwrite_accepted_any (count t u a : Nat) (ht : t < count)
+    (hu : u < count) : ((Cta.init count).runChecked
+      [.issue t a, .commit t, .wait t 0, .syncThreads, .issue u a]).isSome = true := by exact isSome_of_eq _ _ (barrier_overwrite_runs count t u a ht hu)
+
+/-- After a CTA barrier, another thread may overwrite the landed copy. -/
+theorem cta_barrier_overwrite_accepted (count a : Nat) (h : 2 ≤ count) :
+    ((Cta.init count).runChecked
+      [.issue 0 a, .commit 0, .wait 0 0, .syncThreads, .issue 1 a]).isSome = true := by exact cta_barrier_overwrite_accepted_any count _ _ a (by omega) (by omega)
+
+/-- A wait count above seven is rejected. Up to seven, the checked step is the plain one. -/
+theorem wait_above_seven_rejected (c : Cta) (t n : Nat) :
+    (7 < n → c.stepChecked (.wait t n) = none) ∧
+    (n ≤ 7 → t < c.count → c.stepChecked (.wait t n) = some (c.step (.wait t n))) := by exact ⟨wait_rejected c t n, wait_accepted c t n⟩
+
 /-! ## The double-buffered pipeline -/
 
 inductive Phase where
@@ -537,9 +904,11 @@ def setPhase (f : Nat → Phase) (t : Nat) (p : Phase) : Nat → Phase :=
 /-- cp.async and commit_group for tile `k`. -/
 def prefetch (c : Cta) (t k : Nat) : Cta := c.run [.issue t (cell t k), .commit t]
 
-/-- One step of a CTA with `count` threads that consumes `tiles` tiles. -/
+/-- One step of a CTA with `count` threads that consumes `tiles` tiles. Without any tile the
+threads skip the loop and copy nothing. -/
 inductive Step (count tiles : Nat) : PipeState → PipeState → Prop where
-  | prefetchFirst (s : PipeState) (t : Nat) (ht : t < count) (hp : s.phase t = .start) :
+  | prefetchFirst (s : PipeState) (t : Nat) (ht : t < count) (hp : s.phase t = .start)
+      (pos : 0 < tiles) :
       Step count tiles s ⟨setPhase s.phase t .fetch, s.tile, prefetch s.cta t s.tile⟩
   | prefetchNext (s : PipeState) (t : Nat) (ht : t < count) (hp : s.phase t = .fetch)
       (more : s.tile + 1 < tiles) :
@@ -560,6 +929,9 @@ inductive Step (count tiles : Nat) : PipeState → PipeState → Prop where
   | finish (s : PipeState) (all : ∀ t, t < count → s.phase t = .consumed)
       (last : ¬ s.tile + 1 < tiles) :
       Step count tiles s ⟨fun _ => .done, s.tile, s.cta.step .syncThreads⟩
+  | finishEmpty (s : PipeState) (empty : tiles = 0)
+      (all : ∀ t, t < count → s.phase t = .start) :
+      Step count tiles s ⟨fun _ => .done, s.tile, s.cta⟩
 
 inductive Reachable (count tiles : Nat) : PipeState → Prop where
   | init : Reachable count tiles ⟨fun _ => .start, 0, Cta.init count⟩
@@ -1669,7 +2041,8 @@ theorem inv_finish (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s)
       grind (splits := 4) (ematch := 3)
 
 theorem inv_step_at (count tiles k : Nat) (s : PipeState) (f : Nat → Phase) (c : Cta)
-    (hs : Inv count tiles s) (h : Step count tiles s ⟨f, k, c⟩) : Inv count tiles ⟨f, k, c⟩ := by
+    (pos : 0 < tiles) (hs : Inv count tiles s) (h : Step count tiles s ⟨f, k, c⟩) :
+    Inv count tiles ⟨f, k, c⟩ := by
       cases h <;> try first | grind [PtxSim.Formal.Pipeline.Inv, cases PtxSim.Formal.Pipeline.Inv, PtxSim.Formal.Pipeline.Step, cases PtxSim.Formal.Pipeline.Step] | (simp_all []; done) | (simp_all []; omega) | solve_by_elim (maxDepth := 6) [PtxSim.Formal.Pipeline.Inv.mk]
       · rename_i t ht hp
         apply _root_.PtxSim.Formal.Pipeline.inv_prefetchFirst <;> assumption
@@ -1688,14 +2061,15 @@ theorem inv_step_at (count tiles k : Nat) (s : PipeState) (f : Nat → Phase) (c
       · rename_i h h_1
         apply _root_.PtxSim.Formal.Pipeline.inv_finish <;> assumption
 
-theorem inv_step (count tiles : Nat) (s s' : PipeState) (hs : Inv count tiles s)
-    (h : Step count tiles s s') : Inv count tiles s' := by exact inv_step_at count tiles _ s _ _ hs h
+theorem inv_step (count tiles : Nat) (s s' : PipeState) (pos : 0 < tiles)
+    (hs : Inv count tiles s) (h : Step count tiles s s') : Inv count tiles s' := by exact inv_step_at count tiles _ s _ _ pos hs h
 
-theorem inv_reachable (count tiles : Nat) (s : PipeState) (h : Reachable count tiles s) :
-    Inv count tiles s := by
+theorem inv_reachable (count tiles : Nat) (s : PipeState) (pos : 0 < tiles)
+    (h : Reachable count tiles s) : Inv count tiles s := by
       induction h <;> try first | grind [Inv, cases Inv, Reachable, cases Reachable] | (simp_all []; done) | (simp_all []; omega) | solve_by_elim (maxDepth := 6) [Inv.mk]
-      · apply inv_init
-      · apply inv_step <;> assumption
+      · exact inv_init count tiles
+      · rename_i s1 s' hs h hs_ih
+        exact inv_step count tiles s1 s' pos hs_ih h
 
 theorem cell_next_ne (t u k : Nat) : cell t k ≠ cell u (k + 1) := by
   (
@@ -1844,12 +2218,587 @@ theorem inv_safe (count tiles : Nat) (s : PipeState) (h : Inv count tiles s) :
         exact ⟨fun reader a a1 writer a2 => ⟨read_clear count tiles s h reader writer a a1, read_landed count tiles s h reader writer a a1 a2⟩, fun t a a1 a2 => ⟨fetch_no_reader count tiles s h t a a1, fetch_clear count tiles s h t a a1⟩⟩
       )
 
-/-- For every CTA size and tile count, no reachable state has a hazard. -/
-theorem reachable_no_hazard (count tiles : Nat) :
-    ∀ s, Reachable count tiles s → Safe count tiles s := by
+/-- The pipeline without tiles: no thread leaves `start` except to `done`, and shared memory
+is never touched. -/
+def Idle (count : Nat) (s : PipeState) : Prop :=
+  (∀ t, t < count → s.phase t = .start ∨ s.phase t = .done) ∧
+    s.tile = 0 ∧ s.cta = Cta.init count
+
+theorem idle_no_first (count : Nat) (s : PipeState) (hs : Idle count s) (t : Nat)
+    (ht : t < count) (p : Phase) (hp : s.phase t = p) : p = .start ∨ p = .done := by
+      subst hp
+      have hs_1 := hs.left
+      exact hs_1 t ht
+
+theorem idle_barrier (count : Nat) (s : PipeState) (hs : Idle count s) :
+    s.cta.step .syncThreads = Cta.init count := by simp [Cta.step, Cta.init, hs.2.2]
+
+theorem idle_ready (count : Nat) (s : PipeState) (hs : Idle count s)
+    (all : ∀ t, t < count → s.phase t = .ready) :
+    Idle count ⟨fun _ => .load, s.tile, s.cta.step .syncThreads⟩ := by grind [Idle, Cta.init, Cta.step]
+
+theorem idle_consumed (count : Nat) (s : PipeState) (hs : Idle count s)
+    (_all : ∀ t, t < count → s.phase t = .consumed) :
+    Idle count ⟨fun _ => .done, s.tile, s.cta.step .syncThreads⟩ := by
+      have hs_3 := hs.right.left
+      have h_inst := idle_barrier count s hs
+      simp only [h_inst]
+      simp [Idle, Cta.init]
+      exact hs_3
+
+theorem idle_done (count : Nat) (s : PipeState) (hs : Idle count s) :
+    Idle count ⟨fun _ => .done, s.tile, s.cta⟩ := by simp [Idle, hs.2.1, hs.2.2]
+
+theorem idle_step_at (count k : Nat) (s : PipeState) (f : Nat → Phase) (c : Cta)
+    (hs : Idle count s) (h : Step count 0 s ⟨f, k, c⟩) : Idle count ⟨f, k, c⟩ := by
       (
-        intro s a
-        exact inv_safe count tiles s (inv_reachable count tiles s a)
+        have hs_1 := hs.left
+        have hs_2 := hs.right.right
+        have hs_3 := hs.right.left
+      )
+      have h_inst := PtxSim.Formal.Pipeline.idle_done count s hs
+      cases h <;> try first | grind [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty, PtxSim.Formal.Pipeline.Step, cases PtxSim.Formal.Pipeline.Step] | (simp_all [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty]; done) | (simp_all [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty]; omega)
+      · rename_i h
+        apply PtxSim.Formal.Pipeline.idle_ready <;> assumption
+      · rename_i h h_1
+        apply PtxSim.Formal.Pipeline.idle_consumed <;> assumption
+
+theorem idle_reachable (count : Nat) (s : PipeState) (h : Reachable count 0 s) :
+    Idle count s := by
+      induction h <;> try first | grind [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty, PtxSim.Formal.Pipeline.Reachable, cases PtxSim.Formal.Pipeline.Reachable] | (simp_all [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty]; done) | (simp_all [PtxSim.Formal.Pipeline.Idle, PtxSim.Formal.Pipeline.Cta.init, PtxSim.Formal.Pipeline.AsyncState.empty]; omega)
+      rename_i s1 s' hs h hs_ih
+      exact PtxSim.Formal.Pipeline.idle_step_at _ _ _ _ _ hs_ih h
+
+theorem idle_cta (count : Nat) (s : PipeState) (hs : Idle count s) : s.cta = Cta.init count := by exact hs.2.2
+
+theorem idle_queue (count : Nat) (s : PipeState) (hs : Idle count s) (t : Nat) :
+    s.cta.queue t = AsyncState.empty := by
+      (
+        have hs_1 := hs.right.right
+        have hs_2 := hs.left
+        have hs_3 := hs.right.left
+      )
+      have := @init_queue_empty
+      grind (splits := 4) (ematch := 3)
+
+theorem zero_phase (count : Nat) (s : PipeState) (h : Reachable count 0 s) (t : Nat)
+    (ht : t < count) : s.phase t = .start ∨ s.phase t = .done := by
+      refine idle_no_first count s ?_ t ht (s.phase t) ?_
+      · apply idle_reachable <;> assumption
+      · exact Eq.refl (s.phase t)
+
+theorem idle_tile (count : Nat) (s : PipeState) (hs : Idle count s) : s.tile = 0 := by exact hs.2.1
+
+theorem idle_inflight (count : Nat) (s : PipeState) (hs : Idle count s) (t : Nat) :
+    (s.cta.queue t).inflight = [] := by
+      have h_inst := idle_queue count s hs t
+      simp only [h_inst]
+      rfl
+
+theorem idle_retired (count : Nat) (s : PipeState) (hs : Idle count s) (t : Nat) :
+    (s.cta.queue t).retired = [] := by
+      have h_inst := idle_queue count s hs t
+      simp only [h_inst]
+      rfl
+
+theorem idle_records (count : Nat) (s : PipeState) (hs : Idle count s) :
+    s.cta.records = [] := by
+      (
+        rw [PtxSim.Formal.Pipeline.idle_cta count s hs]
+        (
+          (
+            have hs_1 := hs.left
+            have hs_2 := hs.right.right
+            have hs_3 := hs.right.left
+          )
+          first | assumption | rfl | contradiction
+        )
+      )
+
+theorem zero_inflight (count : Nat) (s : PipeState) (h : Reachable count 0 s) (t : Nat) :
+    (s.cta.queue t).inflight = [] := by exact idle_inflight count s (idle_reachable count s h) t
+
+theorem zero_retired (count : Nat) (s : PipeState) (h : Reachable count 0 s) (t : Nat) :
+    (s.cta.queue t).retired = [] := by exact idle_retired count s (idle_reachable count s h) t
+
+theorem zero_records (count : Nat) (s : PipeState) (h : Reachable count 0 s) :
+    s.cta.records = [] := by exact idle_records count s (idle_reachable count s h)
+
+theorem zero_tile (count : Nat) (s : PipeState) (h : Reachable count 0 s) : s.tile = 0 := by exact idle_tile count s (idle_reachable count s h)
+
+/-- With zero tiles, every thread goes straight from `start` to `done`. Nothing is copied. -/
+theorem reachable_zero_tiles (count : Nat) (s : PipeState) (h : Reachable count 0 s)
+    (t : Nat) (ht : t < count) :
+    (s.phase t = .start ∨ s.phase t = .done) ∧ s.tile = 0 ∧
+    (s.cta.queue t).inflight = [] ∧ (s.cta.queue t).retired = [] ∧ s.cta.records = [] := by exact ⟨zero_phase count s h t ht, zero_tile count s h, zero_inflight count s h t, zero_retired count s h t, zero_records count s h⟩
+
+theorem idle_safe (count : Nat) (s : PipeState) (h : Idle count s) : Safe count 0 s := by
+  have h_1 := h.left
+  simp only [Safe] at *
+  have hc0 := h.1 count
+  have hc1 := h_1 count
+  grind
+
+theorem reachable_pos_safe (count tiles : Nat) (s : PipeState) (pos : 0 < tiles)
+    (h : Reachable count tiles s) : Safe count tiles s := by exact inv_safe count tiles s (inv_reachable count tiles s pos h)
+
+theorem reachable_empty_safe (count tiles : Nat) (s : PipeState) (empty : tiles = 0)
+    (h : Reachable count tiles s) : Safe count tiles s := by
+      subst empty
+      exact idle_safe count s (idle_reachable count s h)
+
+theorem safe_cases (count tiles : Nat) (s : PipeState) (empty : tiles = 0 → Safe count tiles s)
+    (pos : 0 < tiles → Safe count tiles s) : Safe count tiles s := by
+      (
+        have := @load_after
+        have := @after_not
+        grind (splits := 4) (ematch := 3)
+      )
+
+theorem reachable_safe (count tiles : Nat) (s : PipeState) (h : Reachable count tiles s) :
+    Safe count tiles s := by exact safe_cases count tiles s (fun a => reachable_empty_safe count tiles s a h) fun a => reachable_pos_safe count tiles s a h
+
+/-- For every CTA size and tile count, also for zero tiles, no reachable state has a hazard. -/
+theorem reachable_no_hazard (count tiles : Nat) :
+    ∀ s, Reachable count tiles s → Safe count tiles s := by apply reachable_safe
+
+theorem groups_shape (tiles u k : Nat) (p : Phase) :
+    expectedGroups tiles u k p = [] ∨ expectedGroups tiles u k p = [[cell u k]] ∨
+    expectedGroups tiles u k p = [[cell u k], [cell u (k + 1)]] ∨
+    expectedGroups tiles u k p = [[cell u (k + 1)]] := by
+      simp [expectedGroups]
+      grind (splits := 4) (ematch := 3)
+
+theorem mem_shape (g : List (List Nat)) (x a b : Nat)
+    (hg : g = [] ∨ g = [[a]] ∨ g = [[a], [b]] ∨ g = [[b]]) (h : x ∈ g.flatten) :
+    x = a ∨ x = b := by
+      fun_induction List.flatten g <;> simp_all
+      grind (splits := 4) (ematch := 3)
+
+theorem expected_mem (tiles u k x : Nat) (p : Phase)
+    (h : x ∈ (expectedGroups tiles u k p).flatten) : x = cell u k ∨ x = cell u (k + 1) := by exact mem_shape _ x _ _ (groups_shape tiles u k p) h
+
+theorem cell_thread (t u k : Nat) (h : cell t k = cell u k) : u = t := by grind [cell]
+
+theorem expected_own_cell (tiles t u k : Nat) (p : Phase)
+    (h : cell t k ∈ (expectedGroups tiles u k p).flatten) : u = t := by
+      have := @cell_thread
+      have := @expected_mem
+      have := @cell_next_ne
+      grind (splits := 4) (ematch := 3)
+
+theorem inflight_own (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t u : Nat)
+    (hu : u < count) (h : cell t s.tile ∈ (s.cta.queue u).inflight) : u = t := by
+      have := @inflight_eq
+      grind [AsyncState.inflight, cell, expectedGroups, expected_own_cell]
+
+theorem groups_of_start (tiles t k : Nat) (p : Phase) (hp : p = .start) :
+    (expectedGroups tiles t k p).flatten = [] := by
+      subst hp
+      rfl
+
+theorem start_empty (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .start) : (s.cta.queue t).inflight = [] := by
+      (
+        rw [PtxSim.Formal.Pipeline.inflight_eq count tiles s hs t ht]
+        exact PtxSim.Formal.Pipeline.groups_of_start tiles t _ _ hp
+      )
+
+/-- The part of a thread that has not started yet is in nobody's queue. -/
+theorem start_inflight (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s)
+    (t u : Nat) (hu : u < count) (hp : s.phase t = .start) :
+    cell t s.tile ∉ (s.cta.queue u).inflight := by
+      intro h
+      grind [PtxSim.Formal.Pipeline.inflight_own, PtxSim.Formal.Pipeline.start_empty]
+
+theorem record_ready (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s)
+    (r : RetiredCopy) (hr : r ∈ s.cta.records) : s.phase r.writer = .ready := by
+      have hs_1 := hs.recorded
+      grind (splits := 4) (ematch := 3)
+
+theorem record_own (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (r : RetiredCopy) (hr : r ∈ s.cta.records) (h : r.addr = cell t s.tile) : r.writer = t := by induction t <;> try grind [cell, Inv, cases Inv, Nat.mod_lt]
+
+theorem start_no_record (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (hp : s.phase t = .start) : ∀ r ∈ s.cta.records, r.addr ≠ cell t s.tile := by
+      have := @record_ready
+      grind [cell, record_own]
+
+theorem inv_lt (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat) :
+    t < s.cta.count ↔ t < count := by
+      constructor
+      · intro h
+        induction count <;> try first | grind [PtxSim.Formal.Pipeline.Inv, cases PtxSim.Formal.Pipeline.Inv] | (simp_all []; done) | (simp_all []; omega)
+      · intro h
+        have h_inst := PtxSim.Formal.Pipeline.inflight_eq count tiles s hs t h
+        induction t <;> try first | grind [PtxSim.Formal.Pipeline.AsyncState.inflight, PtxSim.Formal.Pipeline.expectedGroups, PtxSim.Formal.Pipeline.cell, PtxSim.Formal.Pipeline.Inv, cases PtxSim.Formal.Pipeline.Inv, Nat.mod_lt, List.flatten_cons] | (simp_all [PtxSim.Formal.Pipeline.AsyncState.inflight, PtxSim.Formal.Pipeline.expectedGroups, PtxSim.Formal.Pipeline.cell, List.flatten_cons]; done) | (simp_all [PtxSim.Formal.Pipeline.AsyncState.inflight, PtxSim.Formal.Pipeline.expectedGroups, PtxSim.Formal.Pipeline.cell, List.flatten_cons]; omega)
+
+theorem read_clear_of (c : Cta) (u a : Nat) (h1 : ∀ t, t < c.count → a ∉ (c.queue t).inflight)
+    (h2 : ∀ r ∈ c.records, r.addr ≠ a) : c.checkSmemRead u a = false := by
+      simp only [check_clear_iff]
+      refine ⟨?_, ?_⟩
+      · grind (splits := 4) (ematch := 3)
+      · grind (splits := 4) (ematch := 3)
+
+theorem start_inflight_all (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s)
+    (t : Nat) (hp : s.phase t = .start) :
+    ∀ u, u < s.cta.count → cell t s.tile ∉ (s.cta.queue u).inflight := by
+      (
+        intro u a
+        exact start_inflight count tiles s hs t u ((inv_lt count tiles s hs u).1 a) hp
+      )
+
+theorem start_write_clear (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (hp : s.phase t = .start) : s.cta.checkSmemWrite t (cell t s.tile) = false := by exact read_clear_of _ t _ (start_inflight_all count tiles s hs t hp) (start_no_record count tiles s hs t hp)
+
+theorem fetch_write_clear (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .fetch) :
+    s.cta.checkSmemWrite t (cell t (s.tile + 1)) = false := by exact fetch_clear count tiles s hs t ht hp t
+
+theorem runChecked_two (c c1 c2 : Cta) (o1 o2 : Op) (h1 : c.stepChecked o1 = some c1)
+    (h2 : c1.stepChecked o2 = some c2) : c.runChecked [o1, o2] = some c2 := by simp [Cta.runChecked, h1, h2]
+
+theorem issue_commit_accepted (c : Cta) (t a : Nat) (ht : t < c.count) :
+    (c.step (.issue t a)).stepChecked (.commit t) =
+      some ((c.step (.issue t a)).step (.commit t)) := by exact commit_accepted _ t ht
+
+theorem issue_commit_checked (c : Cta) (t a : Nat) (ht : t < c.count)
+    (clear : c.checkSmemWrite t a = false) : c.runChecked [.issue t a, .commit t] =
+      some ((c.step (.issue t a)).step (.commit t)) := by exact runChecked_two c _ _ _ _ (issue_accepted c t a ht clear) (issue_commit_accepted c t a ht)
+
+theorem prefetch_checked (c : Cta) (t k : Nat) (ht : t < c.count)
+    (clear : c.checkSmemWrite t (cell t k) = false) :
+    c.runChecked [.issue t (cell t k), .commit t] = some (prefetch c t k) := by exact issue_commit_checked c t _ ht clear
+
+theorem pipeline_wait_valid (tiles k : Nat) :
+    Cta.validWaitCount (if k + 1 < tiles then 1 else 0) = true := by grind [Cta.validWaitCount]
+
+theorem pipeline_wait_le (tiles k : Nat) : (if k + 1 < tiles then 1 else 0) ≤ 7 := by grind
+
+theorem pipeline_wait_checked (c : Cta) (t tiles k : Nat) (ht : t < c.count) :
+    c.stepChecked (.wait t (if k + 1 < tiles then 1 else 0)) =
+      some (c.step (.wait t (if k + 1 < tiles then 1 else 0))) := by exact wait_accepted c t _ (pipeline_wait_le tiles k) ht
+
+/-- The simulator accepts every operation that a thread can issue next: both prefetches pass
+`check_smem_write`, and the wait count is at most seven. -/
+def WritesChecked (count tiles : Nat) (s : PipeState) : Prop :=
+  (∀ t, t < count → s.phase t = .start → 0 < tiles →
+    s.cta.checkSmemWrite t (cell t s.tile) = false ∧
+    s.cta.runChecked [.issue t (cell t s.tile), .commit t] = some (prefetch s.cta t s.tile)) ∧
+  (∀ t, t < count → s.phase t = .fetch → s.tile + 1 < tiles →
+    s.cta.checkSmemWrite t (cell t (s.tile + 1)) = false ∧
+    s.cta.runChecked [.issue t (cell t (s.tile + 1)), .commit t] =
+      some (prefetch s.cta t (s.tile + 1))) ∧
+  (∀ t, t < count → s.phase t = .wait →
+    Cta.validWaitCount (if s.tile + 1 < tiles then 1 else 0) = true ∧
+    s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) =
+      some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))))
+
+theorem inv_live (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) : t < s.cta.count := by
+      (
+        have h1 := inv_lt count tiles s hs t
+        omega
+      )
+
+theorem inv_start_checked (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .start) :
+    s.cta.runChecked [.issue t (cell t s.tile), .commit t] =
+      some (prefetch s.cta t s.tile) := by exact prefetch_checked _ t _ (inv_live count tiles s hs t ht) (start_write_clear count tiles s hs t hp)
+
+theorem inv_fetch_checked (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .fetch) :
+    s.cta.runChecked [.issue t (cell t (s.tile + 1)), .commit t] =
+      some (prefetch s.cta t (s.tile + 1)) := by exact prefetch_checked _ t _ (inv_live count tiles s hs t ht) (fetch_write_clear count tiles s hs t ht hp)
+
+theorem inv_wait_checked (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) :
+    s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) =
+      some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))) := by exact pipeline_wait_checked _ t tiles _ (inv_live count tiles s hs t ht)
+
+theorem writes_checked_intro (count tiles : Nat) (s : PipeState)
+    (h1 : ∀ t, t < count → s.phase t = .start →
+      s.cta.checkSmemWrite t (cell t s.tile) = false ∧
+      s.cta.runChecked [.issue t (cell t s.tile), .commit t] = some (prefetch s.cta t s.tile))
+    (h2 : ∀ t, t < count → s.phase t = .fetch →
+      s.cta.checkSmemWrite t (cell t (s.tile + 1)) = false ∧
+      s.cta.runChecked [.issue t (cell t (s.tile + 1)), .commit t] =
+        some (prefetch s.cta t (s.tile + 1)))
+    (h3 : ∀ t, t < count →
+      s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) =
+        some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0)))) :
+    WritesChecked count tiles s := by
+      (
+        unfold WritesChecked
+        exact ⟨fun t a a1 a2 => h1 t a a1, fun t a a1 a2 => h2 t a a1, fun t a a1 => ⟨pipeline_wait_valid tiles _, h3 t a⟩⟩
+      )
+
+theorem inv_start_pair (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .start) :
+    s.cta.checkSmemWrite t (cell t s.tile) = false ∧
+    s.cta.runChecked [.issue t (cell t s.tile), .commit t] =
+      some (prefetch s.cta t s.tile) := by exact ⟨start_write_clear count tiles s hs t hp, inv_start_checked count tiles s hs t ht hp⟩
+
+theorem inv_fetch_pair (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .fetch) :
+    s.cta.checkSmemWrite t (cell t (s.tile + 1)) = false ∧
+    s.cta.runChecked [.issue t (cell t (s.tile + 1)), .commit t] =
+      some (prefetch s.cta t (s.tile + 1)) := by exact ⟨fetch_write_clear count tiles s hs t ht hp, inv_fetch_checked count tiles s hs t ht hp⟩
+
+theorem inv_all_start (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) :
+    ∀ t, t < count → s.phase t = .start →
+      s.cta.checkSmemWrite t (cell t s.tile) = false ∧
+      s.cta.runChecked [.issue t (cell t s.tile), .commit t] =
+        some (prefetch s.cta t s.tile) := by apply inv_start_pair <;> assumption
+
+theorem inv_all_fetch (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) :
+    ∀ t, t < count → s.phase t = .fetch →
+      s.cta.checkSmemWrite t (cell t (s.tile + 1)) = false ∧
+      s.cta.runChecked [.issue t (cell t (s.tile + 1)), .commit t] =
+        some (prefetch s.cta t (s.tile + 1)) := by apply inv_fetch_pair <;> assumption
+
+theorem inv_all_wait (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) :
+    ∀ t, t < count →
+      s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) =
+        some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))) := by apply inv_wait_checked <;> assumption
+
+theorem inv_writes_checked (count tiles : Nat) (s : PipeState) (hs : Inv count tiles s) :
+    WritesChecked count tiles s := by exact writes_checked_intro count tiles s (fun t a a1 => ⟨(inv_all_start count tiles s hs t a a1).1, (inv_all_start count tiles s hs t a a1).2⟩) (fun t a a1 => ⟨(inv_all_fetch count tiles s hs t a a1).1, (inv_all_fetch count tiles s hs t a a1).2⟩) (inv_all_wait count tiles s hs)
+
+theorem idle_writes_checked (count : Nat) (s : PipeState) (hs : Idle count s) :
+    WritesChecked count 0 s := by
+      have hs_1 := hs.left
+      simp only [WritesChecked] at *
+      have hc0 := hs.1 count
+      have hc1 := hs_1 count
+      grind
+
+theorem reachable_pos_writes (count tiles : Nat) (s : PipeState) (pos : 0 < tiles)
+    (h : Reachable count tiles s) : WritesChecked count tiles s := by exact inv_writes_checked count tiles s (inv_reachable count tiles s pos h)
+
+theorem reachable_empty_writes (count tiles : Nat) (s : PipeState) (empty : tiles = 0)
+    (h : Reachable count tiles s) : WritesChecked count tiles s := by
+      subst empty
+      exact idle_writes_checked count s (idle_reachable count s h)
+
+theorem writes_cases (count tiles : Nat) (s : PipeState)
+    (empty : tiles = 0 → WritesChecked count tiles s)
+    (pos : 0 < tiles → WritesChecked count tiles s) : WritesChecked count tiles s := by grind (splits := 4) (ematch := 3)
+
+theorem reachable_writes (count tiles : Nat) (s : PipeState) (h : Reachable count tiles s) :
+    WritesChecked count tiles s := by exact writes_cases count tiles s (fun a => reachable_empty_writes count tiles s a h) fun a => reachable_pos_writes count tiles s a h
+
+/-- In every reachable state, for any number of threads and tiles, no enabled prefetch or
+wait is rejected. -/
+theorem reachable_writes_checked (count tiles : Nat) :
+    ∀ s, Reachable count tiles s → WritesChecked count tiles s := by apply reachable_writes
+
+/-- The shared-memory operations behind a pipeline step: a prefetch, a wait, a barrier or none. -/
+inductive StepOps (tiles : Nat) (s : PipeState) : List Op → Prop where
+  | prefetch (t k : Nat) : StepOps tiles s [.issue t (cell t k), .commit t]
+  | wait (t : Nat) : StepOps tiles s [.wait t (if s.tile + 1 < tiles then 1 else 0)]
+  | barrier : StepOps tiles s [.syncThreads]
+  | silent : StepOps tiles s []
+
+theorem barrier_checked (c : Cta) : c.runChecked [.syncThreads] = some (c.step .syncThreads) := by rfl
+
+theorem ops_intro (tiles : Nat) (s : PipeState) (c : Cta) (ops : List Op)
+    (h1 : StepOps tiles s ops) (h2 : s.cta.runChecked ops = some c) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some c := by exact ⟨ops, h1, h2⟩
+
+theorem ops_prefetch (tiles : Nat) (s : PipeState) (t k : Nat) (c : Cta)
+    (h : s.cta.runChecked [.issue t (cell t k), .commit t] = some c) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some c := by exact Exists.intro _ (And.intro (StepOps.prefetch _ _) h)
+
+theorem ops_wait (tiles : Nat) (s : PipeState) (t : Nat) (c : Cta)
+    (h : s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) = some c) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some c := by
+      refine ops_intro tiles s c [Op.wait t (if s.tile + 1 < tiles then 1 else 0)] ?_ (runChecked_single s.cta c (Op.wait t (if s.tile + 1 < tiles then 1 else 0)) h)
+      apply StepOps.wait
+
+theorem stepOps_barrier (tiles : Nat) (s : PipeState) : StepOps tiles s [.syncThreads] := by solve_by_elim (maxDepth := 8) [StepOps.prefetch, StepOps.wait, StepOps.barrier, StepOps.silent]
+
+theorem stepOps_silent (tiles : Nat) (s : PipeState) : StepOps tiles s [] := by solve_by_elim (maxDepth := 8) [StepOps.prefetch, StepOps.wait, StepOps.barrier, StepOps.silent]
+
+theorem runChecked_nil (c : Cta) : c.runChecked [] = some c := by simp [Cta.runChecked]
+
+theorem ops_barrier (tiles : Nat) (s : PipeState) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some (s.cta.step .syncThreads) := by exact ⟨_, stepOps_barrier tiles s, barrier_checked _⟩
+
+theorem ops_silent (tiles : Nat) (s : PipeState) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some s.cta := by exact ⟨_, stepOps_silent tiles s, runChecked_nil _⟩
+
+theorem ops_first (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .start) (pos : 0 < tiles) :
+    ∃ ops, StepOps tiles s ops ∧
+      s.cta.runChecked ops = some (prefetch s.cta t s.tile) := by
+        have hw_1 := fun t a a_1 a_2 => (hw.left t a a_1 a_2).right
+        have h_inst := hw_1 t ht hp pos
+        apply ops_prefetch <;> assumption
+
+theorem ops_next (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .fetch) (more : s.tile + 1 < tiles) :
+    ∃ ops, StepOps tiles s ops ∧
+      s.cta.runChecked ops = some (prefetch s.cta t (s.tile + 1)) := by
+        have hw_2 := fun t a a_1 a_2 => (hw.right.left t a a_1 a_2).right
+        exact ops_prefetch _ _ _ _ _ (hw_2 _ ht hp more)
+
+theorem writes_wait (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s)
+    (t : Nat) (ht : t < count) (hp : s.phase t = .wait) :
+    s.cta.stepChecked (.wait t (if s.tile + 1 < tiles then 1 else 0)) =
+      some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))) := by
+        have hw_3 := fun t a a_1 => (hw.right.right t a a_1).right
+        exact hw_3 t ht hp
+
+theorem ops_current (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s)
+    (t : Nat) (ht : t < count) (hp : s.phase t = .wait) :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops =
+      some (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))) := by exact ops_wait tiles s t _ (writes_wait count tiles s hw t ht hp)
+
+/-- The simulator can take the CTA of `s` to `c` with the operations of one pipeline step. -/
+def RunsTo (tiles : Nat) (s : PipeState) (c : Cta) : Prop :=
+  ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some c
+
+theorem runsTo_first (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .start) (more : 0 < tiles) :
+    RunsTo tiles s (prefetch s.cta t s.tile) := by
+      (
+        unfold RunsTo
+        exact ops_first count tiles s hw t ht hp more
+      )
+
+theorem runsTo_next (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) (t : Nat)
+    (ht : t < count) (hp : s.phase t = .fetch) (more : s.tile + 1 < tiles) :
+    RunsTo tiles s (prefetch s.cta t (s.tile + 1)) := by
+      (
+        unfold RunsTo
+        exact ops_next count tiles s hw t ht hp more
+      )
+
+theorem runsTo_current (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) :
+    ∀ t, t < count → s.phase t = .wait →
+      RunsTo tiles s (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))) := by apply ops_current <;> assumption
+
+theorem runsTo_barrier (tiles : Nat) (s : PipeState) :
+    RunsTo tiles s (s.cta.step .syncThreads) := by
+      (
+        unfold RunsTo
+        exact ops_barrier tiles s
+      )
+
+theorem runsTo_silent (tiles : Nat) (s : PipeState) : RunsTo tiles s s.cta := by
+  (
+    unfold RunsTo
+    exact ops_silent tiles s
+  )
+
+/-- What holds after every kind of effect on the CTA holds after a pipeline step. -/
+theorem step_effect (count tiles k : Nat) (s : PipeState) (f : Nat → Phase) (c : Cta) (P : Cta → Prop)
+    (h : Step count tiles s ⟨f, k, c⟩)
+    (h1 : ∀ t, t < count → s.phase t = .start → 0 < tiles → P (prefetch s.cta t s.tile))
+    (h2 : ∀ t, t < count → s.phase t = .fetch → s.tile + 1 < tiles →
+      P (prefetch s.cta t (s.tile + 1)))
+    (h3 : ∀ t, t < count → s.phase t = .wait →
+      P (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))))
+    (h4 : P (s.cta.step .syncThreads)) (h5 : P s.cta) : P c := by cases h <;> (simp_all; done)
+
+/-- If every kind of effect on the CTA is possible, the effect of the whole step is. -/
+theorem runsTo_effect (count tiles k : Nat) (s : PipeState) (f : Nat → Phase) (c : Cta)
+    (h : Step count tiles s ⟨f, k, c⟩)
+    (h1 : ∀ t, t < count → s.phase t = .start → 0 < tiles → RunsTo tiles s (prefetch s.cta t s.tile))
+    (h2 : ∀ t, t < count → s.phase t = .fetch → s.tile + 1 < tiles →
+      RunsTo tiles s (prefetch s.cta t (s.tile + 1)))
+    (h3 : ∀ t, t < count → s.phase t = .wait →
+      RunsTo tiles s (s.cta.step (.wait t (if s.tile + 1 < tiles then 1 else 0))))
+    (h4 : RunsTo tiles s (s.cta.step .syncThreads)) (h5 : RunsTo tiles s s.cta) : RunsTo tiles s c := by apply step_effect <;> assumption
+
+theorem runsTo_all_first (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) :
+    ∀ t, t < count → s.phase t = .start → 0 < tiles →
+      RunsTo tiles s (prefetch s.cta t s.tile) := by apply runsTo_first <;> assumption
+
+theorem runsTo_all_next (count tiles : Nat) (s : PipeState) (hw : WritesChecked count tiles s) :
+    ∀ t, t < count → s.phase t = .fetch → s.tile + 1 < tiles →
+      RunsTo tiles s (prefetch s.cta t (s.tile + 1)) := by apply runsTo_next <;> assumption
+
+theorem step_runsTo_at (count tiles k : Nat) (s : PipeState) (f : Nat → Phase) (c : Cta)
+    (hw : WritesChecked count tiles s) (h : Step count tiles s ⟨f, k, c⟩) :
+    RunsTo tiles s c := by exact runsTo_effect count tiles k s f c h (runsTo_all_first count tiles s hw) (runsTo_all_next count tiles s hw) (runsTo_current count tiles s hw) (runsTo_barrier tiles s) (runsTo_silent tiles s)
+
+theorem step_runsTo (count tiles : Nat) (s s' : PipeState) (hw : WritesChecked count tiles s)
+    (h : Step count tiles s s') : RunsTo tiles s s'.cta := by exact step_runsTo_at count tiles _ s _ _ hw h
+
+theorem step_runs_checked (count tiles : Nat) (s s' : PipeState)
+    (hw : WritesChecked count tiles s) (h : Step count tiles s s') :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some s'.cta := by
+      (
+        obtain ⟨ops, hw1, hw2⟩ := step_runsTo count tiles s s' hw h
+        exact ⟨ops, hw1, hw2⟩
+      )
+
+/-- Every pipeline step from a reachable state runs under the checks without an exception. -/
+theorem reachable_step_checked (count tiles : Nat) (s s' : PipeState)
+    (hs : Reachable count tiles s) (h : Step count tiles s s') :
+    ∃ ops, StepOps tiles s ops ∧ s.cta.runChecked ops = some s'.cta := by exact step_runs_checked count tiles s s' (reachable_writes_checked count tiles s hs) h
+
+theorem run_checked_trans (c c' c'' : Cta) (xs ys : List Op) (h : c.runChecked xs = some c')
+    (h' : c'.runChecked ys = some c'') : c.runChecked (xs ++ ys) = some c'' := by fun_induction Cta.runChecked c xs <;> simp_all [Cta.runChecked]
+
+theorem run_checked_join (c c' c'' : Cta) (h : ∃ ops, c.runChecked ops = some c')
+    (h' : ∃ ops, c'.runChecked ops = some c'') : ∃ ops, c.runChecked ops = some c'' := by
+      (
+        obtain ⟨ops, h1⟩ := h
+        obtain ⟨ops1, h'1⟩ := h'
+        exact ⟨_, run_checked_trans c c' c'' ops ops1 h1 h'1⟩
+      )
+
+theorem reachable_step_run (count tiles : Nat) (s s' : PipeState)
+    (hs : Reachable count tiles s) (h : Step count tiles s s') :
+    ∃ ops, s.cta.runChecked ops = some s'.cta := by
+      (
+        obtain ⟨ops, hw, hw1⟩ := reachable_step_checked count tiles s s' hs h
+        exact ⟨ops, hw1⟩
+      )
+
+theorem reachable_run_next (count tiles : Nat) (s s' : PipeState)
+    (hs : Reachable count tiles s) (h : Step count tiles s s')
+    (ih : ∃ ops, (Cta.init count).runChecked ops = some s.cta) :
+    ∃ ops, (Cta.init count).runChecked ops = some s'.cta := by
+      (
+        obtain ⟨ops, h1⟩ := ih
+        exact run_checked_join _ _ _ ⟨ops, h1⟩ (reachable_step_run count tiles s s' hs h)
+      )
+
+/-- The simulator can bring a fresh CTA into the state `c`. -/
+def Runnable (count : Nat) (c : Cta) : Prop :=
+  ∃ ops, (Cta.init count).runChecked ops = some c
+
+theorem runnable_init (count : Nat) : Runnable count (Cta.init count) := by
+  (
+    unfold Runnable
+    exact ⟨_, runChecked_nil _⟩
+  )
+
+theorem runnable_step (count tiles : Nat) (s s' : PipeState) (hs : Reachable count tiles s)
+    (h : Step count tiles s s') (ih : Runnable count s.cta) : Runnable count s'.cta := by
+      (
+        obtain ⟨ops, h1⟩ := ih
+        unfold Runnable
+        exact reachable_run_next count tiles s s' hs h ⟨ops, h1⟩
+      )
+
+theorem reachable_runnable (count tiles : Nat) (s : PipeState) (h : Reachable count tiles s) :
+    Runnable count s.cta := by
+      have := @PtxSim.Formal.Pipeline.runnable_init
+      induction h <;> try first | grind | (simp_all; done) | (simp_all; omega)
+      apply PtxSim.Formal.Pipeline.runnable_step <;> assumption
+
+/-- Every reachable state is the result of one checked run from the initial CTA. -/
+theorem reachable_run_checked (count tiles : Nat) (s : PipeState)
+    (hs : Reachable count tiles s) :
+    ∃ ops, (Cta.init count).runChecked ops = some s.cta := by
+      (
+        obtain ⟨ops, hw⟩ := reachable_runnable count tiles s hs
+        exact ⟨ops, hw⟩
       )
 
 /-! ## Warp collectives with a strict active mask -/

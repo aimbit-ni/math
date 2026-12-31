@@ -49,6 +49,7 @@ theorem m16n8k32BBijection (l r b l' r' b' : Nat)
               · omega
               · omega
 
+-- 16-bit elements (FP16, BF16): 4 registers of 2 elements for A.
 -- 256 slots, 16 × 16 coordinates.
 theorem m16n8k16ABijection (l r b l' r' b' : Nat)
     (hl : l < 32) (hr : r < 4) (hb : b < 2)
@@ -71,6 +72,7 @@ theorem m16n8k16ABijection (l r b l' r' b' : Nat)
               · omega
               · omega
 
+-- 16-bit elements (FP16, BF16): 2 registers of 2 elements for B.
 -- 128 slots, 8 × 16 coordinates.
 theorem m16n8k16BBijection (l r b l' r' b' : Nat)
     (hl : l < 32) (hr : r < 2) (hb : b < 2)
@@ -79,6 +81,52 @@ theorem m16n8k16BBijection (l r b l' r' b' : Nat)
     let k := 2 * (l % 4) + b + 8 * r
     i < 8 ∧ k < 16 ∧ (i = l' / 4 →
       k = 2 * (l' % 4) + b' + 8 * r' → l = l' ∧ r = r' ∧ b = b') := by
+        intro i
+        intro k
+        refine ⟨?_, ?_⟩
+        · omega
+        · refine ⟨?_, ?_⟩
+          · omega
+          · intro h
+            intro h1
+            refine ⟨?_, ?_⟩
+            · omega
+            · refine ⟨?_, ?_⟩
+              · omega
+              · omega
+
+-- 8-bit elements (INT8): 2 registers of 4 elements for A.
+-- 256 slots, 16 × 16 coordinates.
+theorem m16n8k16Int8ABijection (l r b l' r' b' : Nat)
+    (hl : l < 32) (hr : r < 2) (hb : b < 4)
+    (hl' : l' < 32) (_hr' : r' < 2) (hb' : b' < 4) :
+    let i := l / 4 + 8 * r
+    let k := 4 * (l % 4) + b
+    i < 16 ∧ k < 16 ∧ (i = l' / 4 + 8 * r' →
+      k = 4 * (l' % 4) + b' → l = l' ∧ r = r' ∧ b = b') := by
+        intro i
+        intro k
+        refine ⟨?_, ?_⟩
+        · omega
+        · refine ⟨?_, ?_⟩
+          · omega
+          · intro h
+            intro h1
+            refine ⟨?_, ?_⟩
+            · omega
+            · refine ⟨?_, ?_⟩
+              · omega
+              · omega
+
+-- 8-bit elements (INT8): 1 register of 4 elements for B.
+-- 128 slots, 8 × 16 coordinates.
+theorem m16n8k16Int8BBijection (l r b l' r' b' : Nat)
+    (hl : l < 32) (hr : r < 1) (hb : b < 4)
+    (_hl' : l' < 32) (hr' : r' < 1) (hb' : b' < 4) :
+    let i := l / 4
+    let k := 4 * (l % 4) + b
+    i < 8 ∧ k < 16 ∧ (i = l' / 4 →
+      k = 4 * (l' % 4) + b' → l = l' ∧ r = r' ∧ b = b') := by
         intro i
         intro k
         refine ⟨?_, ?_⟩
@@ -220,6 +268,45 @@ theorem m16n8k16BCoverage (i k : Nat) (hi : i < 8) (hk : k < 16) :
     let b := k % 2
     l < 32 ∧ r < 2 ∧ b < 2 ∧ l / 4 = i ∧
       2 * (l % 4) + b + 8 * r = k := by
+        intro l
+        intro r
+        intro b
+        refine ⟨?_, ?_⟩
+        · omega
+        · refine ⟨?_, ?_⟩
+          · omega
+          · refine ⟨?_, ?_⟩
+            · omega
+            · refine ⟨?_, ?_⟩
+              · omega
+              · omega
+
+-- The same for the 8-bit packing of m16n8k16.
+theorem m16n8k16Int8ACoverage (i k : Nat) (hi : i < 16) (hk : k < 16) :
+    let l := 4 * (i % 8) + k / 4
+    let r := i / 8
+    let b := k % 4
+    l < 32 ∧ r < 2 ∧ b < 4 ∧ l / 4 + 8 * r = i ∧
+      4 * (l % 4) + b = k := by
+        intro l
+        intro r
+        intro b
+        refine ⟨?_, ?_⟩
+        · omega
+        · refine ⟨?_, ?_⟩
+          · omega
+          · refine ⟨?_, ?_⟩
+            · omega
+            · refine ⟨?_, ?_⟩
+              · omega
+              · omega
+
+theorem m16n8k16Int8BCoverage (i k : Nat) (hi : i < 8) (hk : k < 16) :
+    let l := 4 * i + k / 4
+    let r := 0
+    let b := k % 4
+    l < 32 ∧ r < 1 ∧ b < 4 ∧ l / 4 = i ∧
+      4 * (l % 4) + b = k := by
         intro l
         intro r
         intro b

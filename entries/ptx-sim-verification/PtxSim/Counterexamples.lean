@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Defect witnesses for ptx-sim v0.1.0 (9d59ac9), each next to the behavior of v0.2.0 (24b8292).
+-- Defect witnesses for ptx-sim v0.1.0 (9d59ac9), each next to the behavior of v0.2.0 (24b8292),
+-- and one for v0.2.0, repaired in v0.2.1 (e8f4ba5).
 -- Pure Lean 4, zero imports.
 
 namespace PtxSim.Formal.Counterexamples
@@ -406,5 +407,48 @@ theorem unswizzled_x1_conflicts_exceed_replays :
         · refine ⟨?_, ?_⟩
           · first | assumption | rfl | contradiction
           · first | assumption | rfl | contradiction
+
+/-! ## 6. `cp_async_wait_group` without an upper bound
+
+The device bridge of ptx-sim accepts the counts 0 to 7 in every version. The host simulator of
+v0.1.0 and v0.2.0 rejected negative counts only. v0.2.1 (e8f4ba5) checks both ends. -/
+
+/-- The range of the operand of `cp.async.wait_group` that the device bridge enforces. -/
+def ptxValidWaitGroup (n : Int) : Bool := decide (0 ≤ n ∧ n ≤ 7)
+
+/-- v0.2.0 throws if `n < 0`. -/
+def v020AcceptsWaitGroup (n : Int) : Bool := !decide (n < 0)
+
+/-- v0.2.1 throws if `n < 0 || n > 7`. -/
+def v021AcceptsWaitGroup (n : Int) : Bool := !(decide (n < 0) || decide (n > 7))
+
+/-- The host accepted a count of eight, which the device bridge rejects. -/
+theorem v020_accepts_wait_group_8 :
+    v020AcceptsWaitGroup 8 = true ∧ ptxValidWaitGroup 8 = false := by simp [v020AcceptsWaitGroup, ptxValidWaitGroup]
+
+/-- The defect of v0.2.0 is exactly the counts above seven. -/
+theorem v020_wait_group_defect_iff (n : Int) :
+    (v020AcceptsWaitGroup n = true ∧ ptxValidWaitGroup n = false) ↔ 7 < n := by
+      constructor
+      · simp_all [v020AcceptsWaitGroup, ptxValidWaitGroup]
+      · intro h
+        refine ⟨?_, ?_⟩
+        · grind [v020AcceptsWaitGroup]
+        · simp_all [ptxValidWaitGroup]
+
+/-- Since v0.2.1 host and device accept the same counts. -/
+theorem v021_wait_group_matches_ptx (n : Int) :
+    v021AcceptsWaitGroup n = ptxValidWaitGroup n ∧
+    (v021AcceptsWaitGroup n = true ↔ 0 ≤ n ∧ n ≤ 7) := by
+      refine ⟨?_, ?_⟩
+      · grind [PtxSim.Formal.Counterexamples.v021AcceptsWaitGroup, PtxSim.Formal.Counterexamples.ptxValidWaitGroup]
+      · constructor
+        · intro h
+          refine ⟨?_, ?_⟩
+          · simp_all [PtxSim.Formal.Counterexamples.v021AcceptsWaitGroup]
+          · simp_all [PtxSim.Formal.Counterexamples.v021AcceptsWaitGroup]
+        · intro h
+          obtain ⟨ha, hb⟩ := h
+          simp_all [PtxSim.Formal.Counterexamples.v021AcceptsWaitGroup]
 
 end PtxSim.Formal.Counterexamples

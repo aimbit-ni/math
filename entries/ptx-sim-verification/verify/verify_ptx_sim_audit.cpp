@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Runs the witnesses of the Lean library on the unmodified ptx-sim v0.2.0 header.
+// Runs the witnesses of the Lean library on the unmodified ptx-sim v0.2.1 header.
 #include <ptx_sim/cuda_bridge.cuh>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <typeinfo>
 
 using namespace ptx_sim;
 
@@ -32,6 +33,7 @@ const char* const no_barrier = "cross-thread read of cp.async without barrier";
 const char* const in_flight = "shared read races with unretired cp.async";
 const char* const overlap = "overlapping in-flight cp.async";
 const char* const overwrite = "unsynchronized cp.async overwrite";
+const char* const wait_range = "cp.async.wait_group count out of 0..7 range";
 const char* const missing_lane = "sync mask names lanes outside blockDim";
 
 // ---- 1. shfl.sync ----
@@ -279,7 +281,151 @@ void async_copies() {
     }
 }
 
-// ---- 4. Bank counters ----
+// ---- 4. Checked cp.async operations ----
+
+// True if the kernel throws exactly this exception type with this message.
+template <class Exception, class F> bool throws(const char* message, F fn) {
+    try {
+        fn();
+    } catch (const Exception& e) {
+        return typeid(e) == typeid(Exception) && std::string(e.what()) == message;
+    } catch (...) {
+    }
+    return false;
+}
+
+void wait_counts() {
+    alignas(16) uint32_t src[9][4]{}, dst[9][4];
+    for (unsigned i = 0; i < 9; ++i)
+        src[i][0] = i + 1;
+    // wait_group(n) lands the oldest groups until n remain, for every legal n.
+    auto pending = [&](unsigned groups, unsigned n, auto wait) {
+        std::memset(dst, 0, sizeof dst);
+        Simulator sim;
+        sim.launch(1, 1, [&] {
+            for (unsigned i = 0; i < groups; ++i) {
+                cp_async_cg_16(dst[i], src[i]);
+                cp_async_commit_group();
+            }
+            wait();
+            for (unsigned i = 0; i < groups; ++i)
+                CHECK(dst[i][0] == (i + n < groups ? i + 1 : 0));
+            cp_async_wait_all();
+            for (unsigned i = 0; i < groups; ++i)
+                CHECK(dst[i][0] == i + 1);
+        });
+    };
+    for (unsigned groups = 0; groups <= 9; ++groups) {
+        for (unsigned n = 0; n <= 7; ++n)
+            pending(groups, n, [n] { cp_async_wait_group(int(n)); });
+        pending(groups, 7, [] { cp_async_wait_group<7>(); });
+    }
+    // v0.2.0 accepted 8 and above.
+    for (int n : {-1, 8, 9, 100, INT32_MIN, INT32_MAX})
+        CHECK(throws<std::invalid_argument>(wait_range, [n] {
+            Simulator sim;
+            sim.launch(1, 1, [n] { cp_async_wait_group(n); });
+        }));
+}
+
+void checked_writes() {
+    alignas(16) uint32_t src[2][4] = {{1}, {2}}, dst[4];
+    // One launch of two threads that meet at a CTA barrier between the steps.
+    auto run = [&](Schedule order, auto... steps) {
+        std::memset(dst, 0, sizeof dst);
+        Simulator sim;
+        sim.set_schedule(order);
+        sim.launch(1, 2, [&] {
+            (steps(threadIdx.x), ...);
+            cp_async_wait_all();
+        });
+    };
+    auto issue = [&](unsigned writer, unsigned tile) {
+        return [&, writer, tile](unsigned t) {
+            if (t == writer)
+                cp_async_cg_16(dst, src[tile]);
+        };
+    };
+    auto commit = [](unsigned) { cp_async_commit_group(); };
+    auto land = [](unsigned) { cp_async_wait_group(0); };
+    auto turn = [](unsigned) { ballot_sync(3, true); }; // Orders the lanes, publishes nothing.
+    auto barrier = [](unsigned) { __syncthreads(); };
+    for (auto order : schedules)
+        for (unsigned first : {0u, 1u})
+            for (unsigned second : {0u, 1u}) {
+                // A second copy into an address in flight, with or without a commit or barrier.
+                CHECK(throws<std::logic_error>(overlap, [&] {
+                    run(order, issue(first, 0), turn, issue(second, 1), turn);
+                }));
+                CHECK(throws<std::logic_error>(overlap, [&] {
+                    run(order, issue(first, 0), commit, barrier, issue(second, 1), turn);
+                }));
+                // A landed copy may be overwritten by its writer, or by anyone after a barrier.
+                auto unsynced = [&] {
+                    run(order, issue(first, 0), commit, land, turn, issue(second, 1));
+                };
+                if (first == second) {
+                    unsynced();
+                    CHECK(dst[0] == 2);
+                } else
+                    CHECK(throws<std::logic_error>(overwrite, unsynced));
+                run(order, issue(first, 0), commit, land, barrier, issue(second, 1));
+                CHECK(dst[0] == 2);
+            }
+}
+
+// The pipeline of PipelineVerify.lean: two stages, one group per tile, one row per thread.
+void double_buffered(Schedule order, unsigned threads, unsigned tiles) {
+    struct alignas(16) Row {
+        uint32_t x[4];
+    };
+    std::vector<Row> src(threads * tiles + 1), stages(2 * threads);
+    for (unsigned i = 0; i < threads * tiles; ++i)
+        src[i].x[0] = i + 1;
+    std::vector<uint32_t> sums(threads);
+    unsigned finished = 0;
+    Simulator sim;
+    sim.set_schedule(order);
+    sim.launch(1, threads, [&] {
+        unsigned t = threadIdx.x, peer = (t + 1) % threads;
+        auto prefetch = [&](unsigned tile) {
+            cp_async_cg_16(&stages[2 * t + tile % 2], &src[threads * tile + t]);
+            cp_async_commit_group();
+        };
+        if (tiles)
+            prefetch(0);
+        for (unsigned k = 0; k < tiles; ++k) {
+            bool more = k + 1 < tiles;
+            if (more)
+                prefetch(k + 1);
+            cp_async_wait_group(more ? 1 : 0);
+            __syncthreads();
+            sums[t] += stages[2 * peer + k % 2].x[0];
+            __syncthreads();
+        }
+        ++finished;
+    });
+    CHECK(finished == threads && sim.stats().copies == threads * tiles);
+    for (unsigned t = 0; t < threads; ++t) {
+        uint32_t expected = 0;
+        for (unsigned k = 0; k < tiles; ++k)
+            expected += threads * k + (t + 1) % threads + 1;
+        CHECK(sums[t] == expected);
+    }
+    for (auto& row : stages)
+        CHECK(tiles || row.x[0] == 0);
+}
+
+void checked_async() {
+    wait_counts();
+    checked_writes();
+    for (auto order : schedules)
+        for (unsigned threads : {1, 2, 32, 37, 64})
+            for (unsigned tiles : {0, 1, 2, 3, 8})
+                double_buffered(order, threads, tiles);
+}
+
+// ---- 5. Bank counters ----
 
 void bank_counters() {
     alignas(128) static unsigned char memory[8 * 128]{};
@@ -310,7 +456,7 @@ void bank_counters() {
     CHECK(sim.bank_conflicts() == 16 * 6 && sim.wavefront_replays() == 6);
 }
 
-// ---- 5. Pointer guard ----
+// ---- 6. Pointer guard ----
 
 void pointer_guard() {
     alignas(128) static unsigned char memory[256]{};
@@ -332,7 +478,7 @@ void pointer_guard() {
     CHECK((18 - 16) / 4 == 0 && (18 - 16 + 4 - 1) / 4 == 1);
 }
 
-// ---- 6. mma.sync ----
+// ---- 7. mma.sync ----
 
 // Pack from matrix coordinates, so that the reference product never reads a fragment.
 template <unsigned K, unsigned Bits, class Code, unsigned R>
@@ -414,6 +560,49 @@ template <unsigned K, class Op> void float_mma(Format x, Format y, Op op) {
         }
     });
 }
+// INT8 m16n8k16 slot by slot: A has 2 registers of 4 bytes per lane, B has 1. Every pair of an A
+// slot and a B slot holds the only two nonzero bytes, so the product shows where each one lies.
+void int8_k16_slots() {
+    bool seen_a[16][16]{}, seen_b[8][16]{};
+    for (unsigned l = 0; l < 32; ++l)
+        for (unsigned b = 0; b < 4; ++b) {
+            unsigned k = 4 * (l % 4) + b;
+            for (unsigned r = 0; r < 2; ++r) {
+                unsigned i = l / 4 + 8 * r;
+                CHECK(!seen_a[i][k] && 4 * (i % 8) + k / 4 == l && i / 8 == r && k % 4 == b);
+                seen_a[i][k] = true;
+            }
+            CHECK(!seen_b[l / 4][k] && 4 * (l / 4) + k / 4 == l);
+            seen_b[l / 4][k] = true;
+        }
+    for (auto& row : seen_a)
+        for (bool seen : row)
+            CHECK(seen);
+    for (auto& row : seen_b)
+        for (bool seen : row)
+            CHECK(seen);
+    Simulator sim;
+    sim.launch(1, 32, [] {
+        unsigned lane = threadIdx.x;
+        for (unsigned slot_a = 0; slot_a < 256; ++slot_a)
+            for (unsigned slot_b = 0; slot_b < 128; ++slot_b) {
+                unsigned la = slot_a / 8, ra = slot_a / 4 % 2, ba = slot_a % 4;
+                unsigned lb = slot_b / 4, bb = slot_b % 4;
+                uint32_t a[2]{}, b[1]{}, c[4]{}, d[4];
+                if (lane == la)
+                    a[ra] = 3u << (8 * ba);
+                if (lane == lb)
+                    b[0] = 5u << (8 * bb);
+                mma_sync_m16n8k16_row_col_s32_s8_s8_s32(d, a, b, c);
+                bool same_k = 4 * (la % 4) + ba == 4 * (lb % 4) + bb;
+                for (unsigned j = 0; j < 4; ++j) {
+                    unsigned m = lane / 4 + 8 * (j / 2), n = 2 * (lane % 4) + j % 2;
+                    CHECK(d[j] == (same_k && m == la / 4 + 8 * ra && n == lb / 4 ? 15u : 0u));
+                }
+            }
+    });
+    CHECK(sim.stats().mma == 256 * 128);
+}
 #define INTEGER(K, BITS, A, B, SA, SB)                                                             \
     for (bool extreme : {false, true}) {                                                           \
         integer_mma<K, BITS>(SA, SB, false, extreme,                                               \
@@ -427,6 +616,7 @@ template <unsigned K, class Op> void float_mma(Format x, Format y, Op op) {
     })
 
 void tensor_core() {
+    int8_k16_slots();
     INTEGER(16, 8, s8, s8, true, true)
     INTEGER(16, 8, s8, u8, true, false)
     INTEGER(16, 8, u8, s8, false, true)
@@ -449,7 +639,7 @@ void tensor_core() {
     FLOATING(32, e5m2, e5m2);
 }
 
-// ---- 7. Decoders and packed arithmetic ----
+// ---- 8. Decoders and packed arithmetic ----
 
 // Integer transcription of decodeBits in PtxSim/ArithVerify.lean.
 uint32_t decode_bits(unsigned E, unsigned M, bool finite, uint32_t x) {
@@ -517,8 +707,9 @@ int main() {
         void (*run)();
     } groups[] = {
         {"shuffles", shuffles},           {"incomplete_warps", incomplete_warps},
-        {"async_copies", async_copies},   {"bank_counters", bank_counters},
-        {"pointer_guard", pointer_guard}, {"tensor_core", tensor_core},
+        {"async_copies", async_copies},   {"checked_async", checked_async},
+        {"bank_counters", bank_counters}, {"pointer_guard", pointer_guard},
+        {"tensor_core", tensor_core},
         {"decoders_and_words", decoders_and_words},
     };
     for (auto& group : groups) {
