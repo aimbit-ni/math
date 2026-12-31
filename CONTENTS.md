@@ -2,7 +2,15 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The seven entries contain **2,440 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The eight entries contain **3,393 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+
+---
+
+## Machine Learning & Representation Theory
+
+### [Kernel Identifiability, Adapter Stitching, and Weight-Space Gauge Quotients for the Platonic Representation Hypothesis](entries/platonic-representations/)
+- **Library:** `PlatonicRep` (**953 proofs**: `60` public + `893` private helpers)
+- **Abstract:** Formalizes finite-dimensional linear algebra behind the Platonic Representation Hypothesis (Huh et al., `arXiv:2405.07987`) for representations on arbitrary input types. Equal inner-product kernels and $d$ spanning anchors determine a unique orthogonal map on every input. Two models that solve the same full-rank family of linear tasks are related by an invertible matrix, and exact whitening on a common sample makes it orthogonal. The binary NCE pair risk has the log-odds score as its unique minimizer, and a state with negative self-PMI rules out a pointwise optimal encoder without an additive offset. An adapter with anchor residual $\delta$ and alignment defect $\varepsilon$ has error at most $\varepsilon + (\delta + \varepsilon) \sum_i |c_i|$ on inputs with anchor coefficients $c_i$, while anchors that do not span allow an exact fit with error twice the feature norm. Further results cover orthogonal Procrustes, gauge symmetries and midpoint collapse in weight space, expert merging on one backbone, and point sets $\lbrace 0, 1, 3 \rbrace$ and $\lbrace 0, 1, 4 \rbrace$ that agree on every distance comparison but have linear CKA below $1$.
 
 ---
 

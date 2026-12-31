@@ -1,5 +1,5 @@
 name = "math"
-defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit"]
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit", "PlatonicRep"]
 moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
 
 [[require]]
@@ -41,3 +41,8 @@ roots = ["MD4Preimage"]
 name = "CodexAudit"
 srcDir = "entries/codex-runtime-audit"
 roots = ["CodexAudit"]
+
+[[lean_lib]]
+name = "PlatonicRep"
+srcDir = "entries/platonic-representations"
+roots = ["PlatonicRep"]

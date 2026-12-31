@@ -4,6 +4,7 @@ Chronological record of newly added developments (`[New]`) and substantive mathe
 
 ## 2026-12-31
 
+- **`[New]` [`platonic-representations`](entries/platonic-representations/)** (`PlatonicRep`, **953 proofs**: 60 public theorems and 893 private helpers). Formalizes kernel identifiability up to a unique orthogonal map, multitask identifiability with whitening, the binary NCE optimum and its realizability obstruction, exact and approximate adapter transfer with an anchor-starvation counterexample, weight-space gauge symmetries with midpoint collapse, and mutual-kNN invariance under strictly monotone distance warps across five modules. The collection now contains **3,393 proofs in eight entries**.
 - **`[New]` [`codex-runtime-audit`](entries/codex-runtime-audit/)** (`CodexAudit`, **105 proofs**). Audits `openai/codex` at `cfbdbdcc4a6308425c91e70d30fca332f1bdd530` across six pure Lean 4 modules: patch splicing and streaming termination, RFC 6052 NAT64 and universal wildcard matching, sandbox permission intersection and merge semilattice laws, execution-policy fingerprints and per-protocol preservation, dangerous-command wrapper unwrapping, and hidden-tag streaming chunk invariance with truncation bounds. Includes a source-level witness report and a standalone C++17 verification suite. The collection now contains **2,440 proofs in seven entries**.
 
 ## 2026-12-30
