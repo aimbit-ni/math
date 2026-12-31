@@ -2,6 +2,10 @@
 
 Chronological record of newly added developments (`[New]`) and substantive mathematical expansions of existing entry directories (`[Extended]`) in `aimbit-ni/math`.
 
+## 2026-12-31
+
+- **`[New]` [`codex-runtime-audit`](entries/codex-runtime-audit/)** (`CodexAudit`, **105 proofs**). Audits `openai/codex` at `cfbdbdcc4a6308425c91e70d30fca332f1bdd530` across six pure Lean 4 modules: patch splicing and streaming termination, RFC 6052 NAT64 and universal wildcard matching, sandbox permission intersection and merge semilattice laws, execution-policy fingerprints and per-protocol preservation, dangerous-command wrapper unwrapping, and hidden-tag streaming chunk invariance with truncation bounds. Includes a source-level witness report and a standalone C++17 verification suite. The collection now contains **2,440 proofs in seven entries**.
+
 ## 2026-12-30
 
 - **`[New]` [`md4-preimage-theorems`](entries/md4-preimage-theorems/)** (`MD4Preimage`, **174 proofs**). Formalizes the RFC 1320 MD4 specification (including all 7 Appendix A.5 test vectors) and proves five preimage theorems up to 45 of 48 steps under `IV_std`: 5-stage Kogge–Stone borrow filtering and bijective `(u, v)` submask parameterization at 39 steps, 11-pin Round-1 column alignment at 40–44 steps, Step-28 meet-in-the-middle decoupling at 45 steps, full RFC 1320 length-padded 55-byte (40-step) and 119-byte (45-step) message inversion, and six kernel-verified benchmark preimage witnesses. The collection now contains **2,335 proofs in six entries**.

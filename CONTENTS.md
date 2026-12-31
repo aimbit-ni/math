@@ -2,7 +2,15 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The six entries contain **2,335 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The seven entries contain **2,440 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+
+---
+
+## Software Systems & Security Policy Verification
+
+### [Splicing, Sandbox Boundaries and Policy Preservation in the OpenAI Codex Runtime](entries/codex-runtime-audit/)
+- **Library:** `CodexAudit` (**105 public proofs**)
+- **Abstract:** Audits `openai/codex` at `cfbdbdcc4a6308425c91e70d30fca332f1bdd530` across six pure Lean 4 modules with zero external imports per leaf module. Counterexamples cover context-anchored pure additions and trailing blank-line sentinel stripping in `apply-patch`, streaming patch termination without a begin marker or with duplicate end markers, RFC 6052 NAT64 (`64:ff9b::/96`) and universal non-empty wildcard (`?*`, `*?`, `*?*`) denylist bypasses in `network-proxy`, dropped brace-alternation and POSIX-escaped deny-read globs under sandbox permission intersection, erased explicit `enabled: Some(false)` states in permission merges, `RequirementsExecPolicy` fingerprint collisions and protocol-conflated network preservation in `execpolicy-rules`, wrapper-flag bypasses (`sudo -u`, `sudo --`, `env -u`, `env -S`, `command`, `exec`) around `ForcedRm` command rejection, and multi-spec chunk-split violations in `InlineHiddenTagParser`. Paired proofs establish the repaired invariants, semilattice laws, truncation offset monotonicity, and `HeadTailBuffer` accounting identities alongside a standalone [C++17 companion suite](entries/codex-runtime-audit/verify/) and [witness report](entries/codex-runtime-audit/FINDINGS_AND_WITNESSES.md).
 
 ---
 
