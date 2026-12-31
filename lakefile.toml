@@ -1,5 +1,5 @@
 name = "math"
-defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit", "PlatonicRep"]
+defaultTargets = ["MfAudit", "SageAudit", "ZeroDiv", "TundraAudit", "XAlgoAudit", "MD4Preimage", "CodexAudit", "PlatonicRep", "LegacyOfStars"]
 moreLeanArgs = ["-DElab.async=false", "-E", "hasSorry"]
 
 [[require]]
@@ -46,3 +46,8 @@ roots = ["CodexAudit"]
 name = "PlatonicRep"
 srcDir = "entries/platonic-representations"
 roots = ["PlatonicRep"]
+
+[[lean_lib]]
+name = "LegacyOfStars"
+srcDir = "entries/legacy-of-stars"
+roots = ["LegacyOfStars"]

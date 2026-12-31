@@ -2,7 +2,7 @@
 
 Every development below compiles in stock **Lean 4 (`leanprover/lean4:v4.33.1`, Mathlib `v4.33.1`)** with `0 sorry` (`-E hasSorry`), no `native_decide` / `bv_decide`, and only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), audited across all compiled `TheoremVal` and `DefinitionVal` constants (including `private` declarations) and verified for exact 1:1 exported-theorem manifest coverage by [`scripts/verify_all.sh`](scripts/verify_all.sh).
 
-The eight entries contain **3,765 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
+The nine entries contain **4,338 source proofs** across the domains below. Chronological additions (`[New]`) and subsequent expansions (`[Extended]`) are recorded in [`HISTORY.md`](HISTORY.md).
 
 ---
 
@@ -15,6 +15,10 @@ The eight entries contain **3,765 source proofs** across the domains below. Chro
 ---
 
 ## Software Systems & Security Policy Verification
+
+### [Relativistic Light Cones, Absorbing Dark-Forest Dynamics, and Engine Contracts in Legacy of Stars](entries/legacy-of-stars/)
+- **Library:** `LegacyOfStars` (**573 public proofs**)
+- **Abstract:** Audits `mikhashev/legacy-of-stars-2` at `ca8b95e071474f017e67959f6aa3e09b6625dbfe` across six Lean 4 / Mathlib modules. Evaluates exact rational civilization probabilities over the 85 Gaia DR3 catalog stars within 60 light-years (where `distance_prior` is identically `1`, yielding expected count $2284/125 = 18.272$, existence probability $> 1 - 10^{-9}$, and living-in-1977 probability $> 1 - 10^{-7}$), proves monotonicity of the logarithmic far-band prior and $1 - (1 - \varepsilon)^M \to 1$ for any $\varepsilon \in (0, 1]$, and pairs empty-sky zero exogenous attacks with `0.12c` (`3` LY/generation) Genesis ark kinematics to establish a spacefaring-ETI existence dichotomy (`42` generations for Proxima Centauri) alongside the 40-generation Great Filter survival dichotomy ($> 97.2$% vs $< 2$%). In the five-strategy Dark Forest Markov chain, proves Zaitsev's `{L, LR}` silent equilibrium, the Generation-1 METI signal-to-risk ceiling $25/8 < 5$, and unique stationary absorption into deceptive `LBA` predators via three-century geometric contraction (`escapeFloor = 591 / 12800000000`, conditional on survival), whereas adding a `1/400` `"LBA": "LB"` exit yields stationary distribution `(200, 400, 200, 394, 197) / 1391` (`800 / 1391` peaceful majority). Establishes sharp $L \le d$ and $L > 2d$ light-cone windows and isolates eight upstream defects paired with verified repairs: superluminal fleet warnings exposing high-deception `LBA` traps $2d$ years early, the exact $5\,158\,061 / 9\,603\,000$ WOW! `177 AD` non-existence measure and Generation 144 vs 145 offset, mid-flight info-attack cancellation, instantaneous allied colony greetings, `3d` vs `2d` web dossier hints, `20%..29%` Swan-song AP drain and archive-bit leaks, `0-AP` post-biological recon leaks and cached timeline-ascension bypass, Generation-60 FIFO discovery starvation ($3209/40 < 86$) with exact T5 stage-crossing measures ($33161/96030$ single, $105983/153648$ multiple), and the exact `51/100 > 1/2` planetary defense survival characterization, accompanied by a [witness report](entries/legacy-of-stars/FINDINGS_AND_WITNESSES.md) and [standalone Python tests](entries/legacy-of-stars/verify/).
 
 ### [Splicing, Sandbox Boundaries and Policy Preservation in the OpenAI Codex Runtime](entries/codex-runtime-audit/)
 - **Library:** `CodexAudit` (**105 public proofs**)
