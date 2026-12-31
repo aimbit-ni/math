@@ -9,7 +9,7 @@ namespace XAlgoAudit.Mixer
 variable {Ω : Type*}
 
 /-! Exact-real abstraction of the shared value model. The prefix is in descending
-adjusted score order. In pre-offset mode it is in weighted order instead. -/
+adjusted score order. In pre-scoreOffset mode it is in weighted order instead. -/
 def multiplier (γ f : ℝ) (k : ℕ) := (1 - f) * γ ^ k + f
 
 def byAuthor (γ f : ℝ) (prior : List ℕ) (author : ℕ) (s : ℝ) :=
@@ -57,30 +57,30 @@ theorem default_repeat_inversion :
 
 theorem default_oon_inversion : (-5 : ℝ) * (3/4) > -4 := by norm_num
 
-noncomputable def offset (s neg total : ℝ) :=
+noncomputable def scoreOffset (s neg total : ℝ) :=
   if total = 0 then max s 0 else if s < 0 then (s + neg) / total * (1/1000) else s + 1/1000
 
 theorem offset_negative_iff (s neg total : ℝ) (hs : s < 0) (ht : 0 < total) :
-    offset s neg total < 0 ↔ s < -neg := by
+    scoreOffset s neg total < 0 ↔ s < -neg := by
       constructor
       · intro h
-        (simp only [offset, if_neg ht.ne', if_pos hs, mul_neg_iff, div_neg_iff] at *; norm_num at *; grind)
+        (simp only [scoreOffset, if_neg ht.ne', if_pos hs, mul_neg_iff, div_neg_iff] at *; norm_num at *; grind)
       · intro h
-        (simp only [offset, if_neg ht.ne', if_pos hs, mul_neg_iff, div_neg_iff] at *; norm_num at *; grind)
+        (simp only [scoreOffset, if_neg ht.ne', if_pos hs, mul_neg_iff, div_neg_iff] at *; norm_num at *; grind)
 
 theorem centered_heads_negative :
-    offset ((10 - 50) * (1/10)) 0 1 < 0 ∧ offset ((0 - 50) * (1/10)) 0 1 < 0 := by
+    scoreOffset ((10 - 50) * (1/10)) 0 1 < 0 ∧ scoreOffset ((0 - 50) * (1/10)) 0 1 < 0 := by
       refine ⟨?_, ?_⟩
-      · norm_num [offset]
-      · norm_num [offset]
+      · norm_num [scoreOffset]
+      · norm_num [scoreOffset]
 
-noncomputable def preScale (net m : ℝ) := if 0 ≤ net then m * net else net
+noncomputable def netPreScale (net m : ℝ) := if 0 ≤ net then m * net else net
 
 theorem pre_offset_protection (s m₁ m₂ : ℝ) (hs : s < 0) :
-    preScale s m₁ = s ∧ preScale s m₂ = s := by
+    netPreScale s m₁ = s ∧ netPreScale s m₂ = s := by
       refine ⟨?_, ?_⟩
-      · simp [preScale, hs.not_ge]
-      · simp [preScale, hs.not_ge]
+      · simp [netPreScale, hs.not_ge]
+      · simp [netPreScale, hs.not_ge]
 
 /-! Fixed query and clock. Subscriptions, mutes and bloom hits are resolved inputs. -/
 inductive Visibility where
@@ -108,13 +108,13 @@ def related (p : Post) := [p.id] ++ p.rt.toList ++ p.parent.toList
 def unseen (hit : ℕ → Bool) (p : Post) := !(related p).any hit
 def notSelf (viewer : ℕ) (p : Post) := p.author != viewer
 def subscribed (ids : List ℕ) (p : Post) := p.subscription.all (ids.contains ·)
-def visible (p : Post) : Bool :=
+def postVisible (p : Post) : Bool :=
   match p.action with
   | some .drop | some .tombstone | some .notEvaluated => false
   | _ => true
 
 def allowed (viewer : ℕ) (subs : List ℕ) (hit : ℕ → Bool) (p : Post) :=
-  notSelf viewer p && subscribed subs p && unseen hit p && !p.mutedText && visible p
+  notSelf viewer p && subscribed subs p && unseen hit p && !p.mutedText && postVisible p
 
 theorem pointwise_idempotent (p : Ω → Bool) (xs : List Ω) :
     (xs.filter p).filter p = xs.filter p := by norm_num
@@ -124,7 +124,7 @@ theorem pointwise_commute (p q : Ω → Bool) (xs : List Ω) :
 
 theorem policy_membership (viewer : ℕ) (subs : List ℕ) (hit : ℕ → Bool) (p : Post) (xs : List Post) :
     p ∈ xs.filter (allowed viewer subs hit) ↔ p ∈ xs ∧ notSelf viewer p ∧ subscribed subs p ∧
-      unseen hit p ∧ p.mutedText = false ∧ visible p := by
+      unseen hit p ∧ p.mutedText = false ∧ postVisible p := by
         simp [allowed, and_assoc]
 
 theorem related_exact (p : Post) (i : ℕ) :
@@ -152,8 +152,8 @@ theorem quote_ancestor_excluded :
       · rfl
 
 theorem missing_vs_unevaluated :
-    visible { id := 4, author := 2 } = true ∧
-    visible { id := 4, author := 2, action := some .notEvaluated } = false := by
+    postVisible { id := 4, author := 2 } = true ∧
+    postVisible { id := 4, author := 2, action := some .notEvaluated } = false := by
       refine ⟨?_, ?_⟩
       · rfl
       · rfl

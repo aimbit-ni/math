@@ -93,12 +93,10 @@ lemma root_ok (m : ℕ → ℕ) (h : m 0 = 1) : RowOK m 0 := by aesop (add safe 
 
 lemma extend_row (m : ℕ → ℕ) (i p : ℕ) (hp : p < i) (ih : RowOK m p)
     (he : ∀ j, Bit m i j ↔ Bit m p j ∨ i = j) : RowOK m i := by
-      (
-        have ih_1 := ih.left
-        have ih_2 := ih.right.left
-        have ih_3 := ih.right.right.left
-        have ih_4 := ih.right.right.right
-      )
+      have ih_1 := ih.left
+      have ih_2 := ih.right.left
+      have ih_3 := ih.right.right.left
+      have ih_4 := ih.right.right.right
       have hc0 := he 0
       have hc1 := he p
       have hc2 := ih_3 0 ih_1
@@ -130,9 +128,6 @@ attribute [local aesop safe forward] mask_extends extend_ok
 @[local grind →] lemma build_row (m : ℕ → ℕ) (i p : ℕ) (hp : p < i) (ih : RowOK m p)
     (he : m i = m p ||| 2^i) : RowOK m i := by
       (
-        have ih_1 := ih.left
-        have ih_2 := ih.right.left
-        have ih_3 := ih.right.right.right
         have ih_4 := ih.right.right.left
       )
       aesop (add safe TundraAudit.Pastree.mask_extends)
@@ -141,17 +136,6 @@ attribute [local aesop safe forward] mask_extends extend_ok
 
 lemma rows_zero (t : Plan) : Rows t.masks 0 := by
   (
-    have t_1 := t.root.right.right
-    have t_2 := t.build
-    have t_3 := t.size.left
-    have t_4 := t.size.right
-    have t_5 := t.root.left
-    have t_6 := t.root.right.left
-    have t_7 := t.edge
-    have t_8 := fun i a a_1 => (t.edge i a a_1).left
-    have t_9 := fun i a a_1 => (t.edge i a a_1).right
-    have t_10 := t.level
-    have t_11 := fun i a a_1 => (t.level i a a_1).left
     have t_12 := fun i a a_1 => (t.level i a a_1).right
   )
   cases t
@@ -165,25 +149,8 @@ lemma parent_before (t : Plan) (n : ℕ) (hn : n < t.n) (hz : 0 < n) :
 
 lemma earlier (t : Plan) (n : ℕ) (hn : n < t.n) (hz : 0 < n) (ih : Rows t.masks n) :
     RowOK t.masks (t.parent n).toNat := by
-      (
-        have ih_1 := fun i a => (ih i a).left
-        have ih_2 := fun i a => (ih i a).right.left
-        have ih_3 := fun i a => (ih i a).right.right.right
-        have t_4 := t.edge
-        have t_5 := t.level
-        have ih_6 := by unfold TundraAudit.Pastree.Rows at ih; exact ih
-        have ih_7 := fun i a => (ih i a).right.right.left
-        have t_8 := t.build
-        have t_9 := t.root.left
-        have t_10 := t.root.right.right
-        have t_11 := fun i a a_1 => (t.edge i a a_1).left
-        have t_12 := fun i a a_1 => (t.edge i a a_1).right
-        have t_13 := fun i a a_1 => (t.level i a a_1).left
-        have t_14 := t.size.left
-        have t_15 := t.size.right
-        have t_16 := t.root.right.left
-        have t_17 := fun i a a_1 => (t.level i a a_1).right
-      )
+      have t_12 := fun i a a_1 => (t.edge i a a_1).right
+      have t_17 := fun i a a_1 => (t.level i a a_1).right
       aesop (add safe TundraAudit.Pastree.parent_before)
 
 lemma from_parent (t : Plan) (n : ℕ) (hp : (t.parent n).toNat < n)
@@ -196,8 +163,6 @@ attribute [local aesop safe apply] parent_before earlier Plan.build from_parent
 lemma positive_row (t : Plan) (n : ℕ) (hn : n < t.n) (hz : 0 < n) (ih : Rows t.masks n) :
     RowOK t.masks n := by
       (
-        have ih_1 := fun i a => (ih i a).left
-        have ih_4 := by unfold TundraAudit.Pastree.Rows at ih; exact ih
         have t_9 := t.build
       )
       have h_inst2 := t_9 n hz hn
@@ -216,11 +181,9 @@ end
 attribute [local grind →] positive_row
 lemma split_index (m : ℕ → ℕ) (n : ℕ) (h0 : RowOK m 0)
     (hs : 0 < n → RowOK m n) : RowOK m n := by
-      (
-        have h0_4 := h0.left
-        have h0_5 := h0.right.right.right
-        have h0_7 := h0.right.right.left
-      )
+      have h0_4 := h0.left
+      have h0_5 := h0.right.right.right
+      have h0_7 := h0.right.right.left
       have hc0 := h0_5 0 0 h0_4 h0_4
       have hc1 := h0_7 0 h0_4
       grind
@@ -229,21 +192,6 @@ attribute [local aesop safe apply] plan_root
 
 lemma row_cases (t : Plan) (n : ℕ) (h : 0 < n → RowOK t.masks n) : RowOK t.masks n := by
   (
-    have h_1 := fun a => (h a).left
-    have h_2 := fun a => (h a).right.left
-    have h_3 := fun a => (h a).right.right.right
-    have h_4 := fun a => (h a).right.right.left
-    have t_5 := t.edge
-    have t_6 := t.level
-    have t_7 := t.root.right.right
-    have t_8 := t.build
-    have t_9 := t.size.left
-    have t_10 := t.size.right
-    have t_11 := t.root.left
-    have t_12 := t.root.right.left
-    have t_13 := fun i a a_1 => (t.edge i a a_1).left
-    have t_14 := fun i a a_1 => (t.edge i a a_1).right
-    have t_15 := fun i a a_1 => (t.level i a a_1).left
     have t_16 := fun i a a_1 => (t.level i a a_1).right
   )
   aesop (add safe TundraAudit.Pastree.split_index)
@@ -271,17 +219,6 @@ attribute [local aesop safe forward] next_row
 
 lemma checked_zero (t : Plan) : Checked t 0 := by
   (
-    have t_1 := t.build
-    have t_2 := t.size.left
-    have t_3 := t.size.right
-    have t_4 := t.root.right.right
-    have t_5 := t.edge
-    have t_6 := fun i a a_1 => (t.edge i a a_1).left
-    have t_7 := fun i a a_1 => (t.edge i a a_1).right
-    have t_8 := t.level
-    have t_9 := fun i a a_1 => (t.level i a a_1).left
-    have t_10 := fun i a a_1 => (t.level i a a_1).right
-    have t_11 := t.root.left
     have t_12 := t.root.right.left
   )
   cases t
@@ -291,15 +228,12 @@ lemma checked_zero (t : Plan) : Checked t 0 := by
 attribute [local aesop safe apply] rows_step
 
 lemma checked_step (t : Plan) (n : ℕ) (ih : Checked t n) : Checked t (n+1) := by
-  (
-    have t_4 := t.build
-    have ih_5 := by unfold TundraAudit.Pastree.Checked at ih; exact ih
-    have t_9 := t.edge
-    have t_10 := fun i a a_1 => (t.edge i a a_1).left
-    have t_11 := fun i a a_1 => (t.edge i a a_1).right
-    have t_12 := t.level
-    have t_13 := fun i a a_1 => (t.level i a a_1).left
-  )
+  have t_4 := t.build
+  have t_9 := t.edge
+  have t_10 := fun i a a_1 => (t.edge i a a_1).left
+  have t_11 := fun i a a_1 => (t.edge i a a_1).right
+  have t_12 := t.level
+  have t_13 := fun i a a_1 => (t.level i a a_1).left
   have hc0 := t_4 n
   have hc1 := t_9 n
   have hc2 := t_10 n
@@ -349,17 +283,6 @@ theorem ancestry_diagonal (t : Plan) (i : ℕ) (hi : i < t.n) : Bit t.masks i i 
 theorem ancestry_causal (t : Plan) (i j : ℕ) (hi : i < t.n) (hj : Bit t.masks i j) :
     j ≤ i := by
       (
-        have t_1 := t.size.left
-        have t_2 := t.size.right
-        have t_3 := t.root.left
-        have t_4 := t.root.right.left
-        have t_5 := t.root.right.right
-        have t_6 := t.edge
-        have t_7 := fun i a a_1 => (t.edge i a a_1).left
-        have t_8 := fun i a a_1 => (t.edge i a a_1).right
-        have t_9 := t.level
-        have t_10 := fun i a a_1 => (t.level i a a_1).left
-        have t_11 := fun i a a_1 => (t.level i a a_1).right
         have t_12 := t.build
       )
       aesop (add safe TundraAudit.Pastree.row_causal)
@@ -367,7 +290,6 @@ theorem ancestry_causal (t : Plan) (i j : ℕ) (hi : i < t.n) (hj : Bit t.masks 
 theorem ancestry_transitive (t : Plan) (i j k : ℕ) (hi : i < t.n)
     (hj : Bit t.masks i j) (hk : Bit t.masks j k) : Bit t.masks i k := by
       (
-        have t_1 := t.root.right.right
         have t_3 := t.size.left
       )
       have h_inst7 := TundraAudit.Pastree.ancestry_invariants t i hi
@@ -438,20 +360,20 @@ theorem position_key (sample : ℕ → ℕ → History → ℕ) (seed base d : �
       subst hd
       fun_induction List.length path <;> simp_all [TundraAudit.Pastree.keyed]
 
-structure State where
+structure DecodeState where
   hist : History
   stopped : Bool
 
-def advanceOne (step : Step) (s : State) : State :=
+def advanceOne (step : Step) (s : DecodeState) : DecodeState :=
   if s.stopped then s else
   let v := step s.hist
   ⟨s.hist ++ [v], isEOS v⟩
 
-def serial (step : Step) (s : State) (remaining : ℕ) :=
+def serialRun (step : Step) (s : DecodeState) (remaining : ℕ) :=
   ((advanceOne step)^[remaining] s).hist
 
 structure Cursor where
-  state : State
+  state : DecodeState
   node : ℕ
   used : ℕ
 
@@ -465,15 +387,13 @@ def distinct (parent ids : ℕ → ℕ) :=
 
 theorem unique_child (par ids : ℕ → ℕ) (h : distinct par ids) (u v i j : ℕ)
     (hi : matching par ids u v i) (hj : matching par ids u v j) : i = j := by
-      (
-        have h_1 := by unfold TundraAudit.Pastree.distinct at h; exact h
-        have hi_2 := hi.left
-        have hi_3 := hi.right.left
-        have hi_4 := hi.right.right
-        have hj_5 := hj.left
-        have hj_6 := hj.right.left
-        have hj_7 := hj.right.right
-      )
+      have h_1 := by unfold TundraAudit.Pastree.distinct at h; exact h
+      have hi_2 := hi.left
+      have hi_3 := hi.right.left
+      have hi_4 := hi.right.right
+      have hj_5 := hj.left
+      have hj_6 := hj.right.left
+      have hj_7 := hj.right.right
       have hc0 := h_1 i j
       have hc1 := h_1 j i
       grind
@@ -509,9 +429,9 @@ def runTree (step : Step) (next : Child) (s : Cursor) (remaining : ℕ) :=
   ((commit step next)^[remaining] s).state.hist
 
 @[local simp] theorem tree_matches_serial_trajectory (step : Step) (next : Child) (s : Cursor) (remaining : ℕ) :
-    runTree step next s remaining = serial step s.state remaining := by
+    runTree step next s remaining = serialRun step s.state remaining := by
       cases s
-      simp only [TundraAudit.Pastree.runTree, TundraAudit.Pastree.serial] at *
+      simp only [TundraAudit.Pastree.runTree, TundraAudit.Pastree.serialRun] at *
       simp_all
 
 /-- Count further matches, with at most fifteen further iterations. -/
@@ -538,7 +458,7 @@ def accept_tree (step : Step) (next : Child) (s : Cursor) (remaining : ℕ) :=
 theorem accept_tree_sound_prefix (step : Step) (next : Child) (s : Cursor) (n : ℕ) (hn : 0 < n)
     (_live : s.state.stopped = false) :
     1 ≤ roundCount step next s n ∧ roundCount step next s n ≤ 16 ∧
-    accept_tree step next s n = serial step s.state (roundCount step next s n) := by
+    accept_tree step next s n = serialRun step s.state (roundCount step next s n) := by
       refine ⟨?_, ?_⟩
       · have := @TundraAudit.Pastree.round_progress
         aesop (add safe TundraAudit.Pastree.round_progress)
@@ -587,10 +507,7 @@ lemma lookup_at (par ids : History → ℕ → ℕ) (h : ∀ hist, distinct (par
     (hist : History) (u v : ℕ) : a hist u v = b hist u v := by
       unfold TundraAudit.Pastree.Child at a
       unfold TundraAudit.Pastree.Child at b
-      (
-        have ha_1 := by unfold TundraAudit.Pastree.Scans at ha; exact ha
-        have hb_2 := by unfold TundraAudit.Pastree.Scans at hb; exact hb
-      )
+      have hb_2 := by unfold TundraAudit.Pastree.Scans at hb; exact hb
       aesop (add safe TundraAudit.Pastree.scan_deterministic)
 
 lemma child_ext (a b : Child) (h : ∀ hist u v, a hist u v = b hist u v) : a = b := by aesop (add safe _root_.funext)
@@ -621,24 +538,24 @@ theorem live_emission (step : Step) (next : Child) (s : Cursor) (h : s.state.sto
       simp only [TundraAudit.Pastree.commit] at *
       grind
 
-theorem stop_on_eos (step : Step) (s : State)
+theorem stop_on_eos (step : Step) (s : DecodeState)
     (he : step s.hist = 200001 ∨ step s.hist = 200008) : (advanceOne step s).stopped = true := by
       cases s
       simp only [TundraAudit.Pastree.advanceOne, TundraAudit.Pastree.isEOS] at *
       first | rfl | grind
 
-lemma stopped_fixed (step : Step) (s : State) (hs : s.stopped = true) : advanceOne step s = s := by
+lemma stopped_fixed (step : Step) (s : DecodeState) (hs : s.stopped = true) : advanceOne step s = s := by
   cases s
   simp only [TundraAudit.Pastree.advanceOne] at *
   grind
 
-@[local simp] lemma stopped_iter (step : Step) (s : State) (hs : s.stopped = true) (n : ℕ) :
+@[local simp] lemma stopped_iter (step : Step) (s : DecodeState) (hs : s.stopped = true) (n : ℕ) :
     (advanceOne step)^[n] s = s := by exact Function.iterate_fixed (TundraAudit.Pastree.stopped_fixed step s hs) n
 
-attribute [local simp] serial
+attribute [local simp] serialRun
 
-theorem stopped_serial (step : Step) (s : State) (hs : s.stopped = true) (n : ℕ) :
-    serial step s n = s.hist := by aesop (add safe TundraAudit.Pastree.stopped_iter)
+theorem stopped_serial (step : Step) (s : DecodeState) (hs : s.stopped = true) (n : ℕ) :
+    serialRun step s n = s.hist := by aesop (add safe TundraAudit.Pastree.stopped_iter)
 
 /-- The soft-capped logits and Philox-to-Gumbel transform are opaque.
 Only the history and the three counter inputs can affect the scores.
@@ -656,7 +573,7 @@ theorem gumbel_at_depth (logit : History → ℕ → ℚ) (noise : ℕ → ℕ �
 theorem gumbel_trajectory (logit : History → ℕ → ℚ) (noise : ℕ → ℕ → ℕ → ℚ)
     (argmax : (ℕ → ℚ) → ℕ) (temp : ℚ) (seed base : ℕ) (next : Child) (s : Cursor) (n : ℕ) :
     runTree (keyed (gumbelSample logit noise argmax temp) seed base) next s n =
-    serial (keyed (gumbelSample logit noise argmax temp) seed base) s.state n := by apply TundraAudit.Pastree.tree_matches_serial_trajectory
+    serialRun (keyed (gumbelSample logit noise argmax temp) seed base) s.state n := by apply TundraAudit.Pastree.tree_matches_serial_trajectory
 
 end Verification
 
@@ -742,8 +659,6 @@ theorem top_p_f32_gap_dominates_f64_drift (p : ℚ) (hp : F32BelowOne p)
 @[local simp] lemma tieBound_zero (p : ℕ → ℕ) : tieBound p 0 := by grind [TundraAudit.Pastree.tieBound]
 @[local simp] lemma tieBound_step (p : ℕ → ℕ) (f : ℕ) (ih : tieBound p f) : tieBound p (f+1) := by
   (
-    have ih_1 := by unfold TundraAudit.Pastree.tieBound at ih; exact ih
-    have ih_2 := fun lo hi c a a_1 => (ih lo hi c a a_1).left
     have ih_3 := fun lo hi c a a_1 => (ih lo hi c a a_1).right
   )
   grind
@@ -814,20 +729,14 @@ lemma moves_right (p : ℕ → ℕ) (mono : Cum p) : RightBranch p := by
 
 lemma clamp_induction (p : ℕ → ℕ) (h : RightBranch p) (f : ℕ) (ih : tieClamp p f) :
     tieClamp p (f+1) := by
-      (
-        have ih_1 := by unfold TundraAudit.Pastree.tieClamp at ih; exact ih
-        have h_2 := by unfold TundraAudit.Pastree.RightBranch at h; exact h
-      )
+      have h_2 := by unfold TundraAudit.Pastree.RightBranch at h; exact h
       grind
 
 attribute [local aesop safe apply] moves_right
 
 @[local simp] lemma tieClamp_step (p : ℕ → ℕ) (mono : Cum p) (f : ℕ) (ih : tieClamp p f) :
     tieClamp p (f+1) := by
-      (
-        have ih_1 := by unfold TundraAudit.Pastree.tieClamp at ih; exact ih
-        have mono_2 := by unfold TundraAudit.Pastree.Cum at mono; exact mono
-      )
+      have mono_2 := by unfold TundraAudit.Pastree.Cum at mono; exact mono
       aesop (add safe TundraAudit.Pastree.clamp_induction)
 attribute [local aesop safe apply] tieClamp_zero tieClamp_step
 
@@ -849,8 +758,6 @@ attribute [local aesop safe apply] bounds_of
 lemma limits_at (p : ℕ → ℕ) (n c : ℕ) (h : tieBound p n) :
     tieSearch p n 0 (n-1) c ≤ n-1 := by
       (
-        have h_1 := by unfold TundraAudit.Pastree.tieBound at h; exact h
-        have h_2 := fun lo hi c a a_1 => (h lo hi c a a_1).left
         have h_3 := fun lo hi c a a_1 => (h lo hi c a a_1).right
       )
       aesop (add safe TundraAudit.Pastree.bounds_of)
@@ -961,12 +868,8 @@ lemma equal_of_dominated (p q : Dist V) (hp : PMF p) (hq : PMF q)
     (h : ∀ i, p i ≤ q i) : p = q := by
       unfold TundraAudit.Pastree.Dist at p
       unfold TundraAudit.Pastree.Dist at q
-      (
-        have hp_1 := hp.left
-        have hp_2 := hp.right
-        have hq_3 := hq.left
-        have hq_4 := hq.right
-      )
+      have hp_2 := hp.right
+      have hq_4 := hq.right
       aesop (add safe TundraAudit.Pastree.equal_distributions)
 
 @[local simp] lemma self_mass (p : Dist V) : res_mass p p = 0 := by grind [TundraAudit.Pastree.res_mass, Finset.sum_const_zero]
@@ -1189,7 +1092,7 @@ theorem corrected_second (v : ℚ) (h : 0 ≤ v) (hv : v < 1) : afterRejection t
   intro h1
   aesop (add safe TundraAudit.Pastree.fixed_after)
 
-lemma rejected_here (u : ℚ) (h : 1/3 ≤ u) (hu : u < 1) : firstRejected u := by rw [TundraAudit.Pastree.rejection_interval] <;> first | assumption | solve_by_elim (maxDepth := 3) | linarith
+lemma rejected_here (u : ℚ) (h : 1/3 ≤ u) (hu : u < 1) : firstRejected u := by rw [TundraAudit.Pastree.rejection_interval] <;> linarith
 
 attribute [local aesop safe apply] rejected_here truncated_failure corrected_second specinfer_list_telescopes
 

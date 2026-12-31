@@ -1,6 +1,6 @@
 # MultiFloat Specification Audit, Bug Discovery, and Tensor Core Theory (`MfAudit`)
 
-Formal specification audit, bug discovery, and 5-bit / `FP8` / `sm_80` Tensor Core extensions for **[Zenodo 25727245](https://zenodo.org/records/25727245)** (*MultiFloat: Piecewise-Uniform Number Formats for Low-Precision Inference*), formalized in **Lean 4 (`v4.33.1`) / Mathlib** (**363 verified proofs**, `0 sorry`, standard Lean axioms only, no `native_decide` or `bv_decide`).
+Formal specification audit, bug discovery, and 5-bit / `FP8` / `sm_80` Tensor Core extensions for **[Zenodo 25727245](https://zenodo.org/records/25727245)** (*MultiFloat: Piecewise-Uniform Number Formats for Low-Precision Inference*), formalized in **Lean 4 (`v4.33.1`) / Mathlib** (**364 verified proofs**, `0 sorry`, standard Lean axioms only, no `native_decide` or `bv_decide`).
 
 ---
 
@@ -10,11 +10,11 @@ Formal specification audit, bug discovery, and 5-bit / `FP8` / `sm_80` Tensor Co
 |---|---:|---|
 | [`MfAudit/Basic.lean`](MfAudit/Basic.lean) | — | Core `MfParams` lattice parameters and piecewise-uniform `decodeU` |
 | [`MfAudit/Spec.lean`](MfAudit/Spec.lean) | **68** | Proposition 1 (profiles `Q` & `U` for positive `R, H` and positive step extensions), narrow multipliers, Tables 1/2 and final signed widths of Table 4, row-scale lattice `Q[ρ]`, exact-integer tile-order reproducibility |
-| [`MfAudit/KernelVerify.lean`](MfAudit/KernelVerify.lean) | **155** | Rational midpoint & abstract two-pass knee rounding (`MF16-U`), **64-bit unsigned wraparound defect in `rshift_nearest`**, Barrett division `rdiv_nearest`, `MF16-A` dynamic scale selection, 3 kernel mutations, GPU 2-plane `dp4a` split, and single-byte SWAR `decode6` arithmetic |
+| [`MfAudit/KernelVerify.lean`](MfAudit/KernelVerify.lean) | **156** | Rational midpoint & abstract two-pass knee rounding (`MF16-U`), **64-bit unsigned wraparound defect in `rshift_nearest`**, Barrett division `rdiv_nearest`, `MF16-A` dynamic scale selection, 3 kernel mutations, GPU 2-plane `dp4a` split, and single-byte SWAR `decode6` arithmetic |
 | [`MfAudit/DiscoveryMF5.lean`](MfAudit/DiscoveryMF5.lean) | **60** | 5-bit scale mantissa (`S_min = 26` sharp threshold over `0 ≤ a < 2^21`), complete classification of all four even `MF5-U` grids, `Int16` `XMAD` phase boundary `B · Kmax ≤ 258` (`260` on attainable `MF8-U` inputs) |
 | [`MfAudit/TensorCoreFP8.lean`](MfAudit/TensorCoreFP8.lean) | **54** | Constructive nonnegative 2-tile `FP8 E4M3` byte split, sharp consecutive-integer (`N · K_a · K_b ≤ 2^24`) 4-pass `FP32` cutoff (`N = 506` for `MF8 × MF8`), rational cubic-mixture crossover `(1,1,1,2)` vs. `(1,1,2,2)` |
 | [`MfAudit/MmaKernel.lean`](MfAudit/MmaKernel.lean) | **26** | Balanced radix-128 decomposition (`B ∈ {8, 16}` on `m16n8k32`), `s32` accumulation envelopes, 32-bank conflict-free XOR swizzle separation per 8-row group, and in-bounds injectivity of the `A`, `B`, `C/D` PTX fragment maps |
-| **Total** | **363** | `0 sorry`, standard Lean axioms `{propext, Classical.choice, Quot.sound}` only (`363/363` checked in [`Axioms.lean`](Axioms.lean)) |
+| **Total** | **364** | `0 sorry`, standard Lean axioms `{propext, Classical.choice, Quot.sound}` only (`364/364` checked in [`Axioms.lean`](Axioms.lean)) |
 
 Companion reports and Ampere (`sm_80`) kernel artifacts:
 - [`TRACK1_AUDIT_REPORT.md`](TRACK1_AUDIT_REPORT.md) — specification audit and C++/CUDA kernel verification

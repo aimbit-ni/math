@@ -296,7 +296,7 @@ theorem tiered_execute_partition_exact (routes : Finset ℕ) (slot : ℕ → ℤ
     ∑ i ∈ routes, output i := by apply Finset.sum_filter_add_sum_filter_not
 
 /-! VramHotCache::victim. A trace is indexed by elapsed probes. The
-first lap visits each position once. On reaching lap two, every eligible
+first lap visits each position once. On reaching lap two, every slotEligible
 referenced entry has had its second chance. A protected entry is skipped
 before the reference test. The sentinel tick represents loop exhaustion. -/
 section ClockScan
@@ -346,12 +346,12 @@ theorem probe_bounds (c : VramHotCache) (t : ℕ) (ht : t < 2 * c.ring) :
 theorem probe_laps (c : VramHotCache) (d : ℕ) (hd : d < c.ring) :
     probe c (c.ring + d) = probe c d := by grind (splits := 4) (ematch := 3)
 
-abbrev eligible (c : VramHotCache) (t : ℕ) :=
+abbrev slotEligible (c : VramHotCache) (t : ℕ) :=
   (c.slots (probe c t)).slot_batch ≠ c.batch ∧
   (t ≥ c.ring ∨ (c.slots (probe c t)).referenced = false)
 
 abbrev stopping (c : VramHotCache) (t : ℕ) :=
-  t = 2 * c.ring ∨ (t < 2 * c.ring ∧ eligible c t)
+  t = 2 * c.ring ∨ (t < 2 * c.ring ∧ slotEligible c t)
 
 lemma stop_exists (c : VramHotCache) : ∃ t, stopping c t := by norm_num at *
 

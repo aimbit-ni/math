@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import MfAudit.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
@@ -123,6 +124,8 @@ def peakedGap (l r : ℚ) :=
   let b := 1-r
   4 * ((a^3+b^3)*h^3/3 + 3*(b^2-a^2)*h^4/4 + 3*(a+b)*h^5/5)
 
+/-- Sum of `gap` over the cells of the grid, normalized by its largest node. That node `decodeU knee 7` is at least `7`, so the
+denominator is never zero. -/
 def risk (gap : ℚ → ℚ → ℚ) (knee : ℕ) : ℚ :=
   let x := fun i => (decodeU knee i : ℚ) / (decodeU knee 7 : ℚ)
   ((List.range 7).map fun i => gap (x i) (x (i+1))).sum

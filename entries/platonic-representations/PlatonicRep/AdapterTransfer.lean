@@ -1,12 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Notation
-import Mathlib.LinearAlgebra.Matrix.Trace
-import Mathlib.Tactic
+import PlatonicRep.Basic
 
 /-!
 # Zero-shot and quantitative transfer of linear adapters
@@ -20,22 +13,7 @@ open Matrix
 
 namespace PlatonicRep.AdapterTransfer
 
-/-- A representation of the inputs `α` by `d` real features. -/
-abbrev Rep (α : Type*) (d : ℕ) := α → (Fin d → ℝ)
-
-/-- Inner-product kernel induced by a representation. -/
-def repKernel {α : Type*} {d : ℕ} (f : Rep α d) (x y : α) : ℝ := f x ⬝ᵥ f y
-
-/-- Two-sided orthogonality of a real square matrix. -/
-def IsOrthogonal {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) : Prop :=
-  Qᵀ * Q = 1 ∧ Q * Qᵀ = 1
-
-/-- The matrix whose rows are the features of `n` sample points. -/
-def featureMatrix {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
-    Matrix (Fin n) (Fin d) ℝ := Matrix.of fun i => f (pts i)
-
-/-- Euclidean norm of a coordinate vector. -/
-noncomputable def l2norm {d : ℕ} (v : Fin d → ℝ) : ℝ := √(v ⬝ᵥ v)
+export PlatonicRep (Rep repKernel IsOrthogonal featureMatrix l2norm)
 
 /-- An affine readout skill. -/
 def skill {d : ℕ} (w : Fin d → ℝ) (b : ℝ) (u : Fin d → ℝ) : ℝ := w ⬝ᵥ u + b
@@ -94,9 +72,6 @@ private lemma mul_transpose_gram {d : ℕ} (F W : Matrix (Fin d) (Fin d) ℝ) :
 
 private lemma gram_glue {d : ℕ} {A B G X : Matrix (Fin d) (Fin d) ℝ} (h : A = G * Gᵀ) (hG : G = X)
     (e : X * Xᵀ = B) : A = B := by exact Eq.trans (Eq.trans (Eq.trans h (congrArg (fun x => G * x) (congrArg (fun x => xᵀ) hG))) (congrArg (fun x => x * Xᵀ) hG)) e
-
-private lemma mul_transpose_gram_i {d : ℕ} {F W : Matrix (Fin d) (Fin d) ℝ} :
-    F * Wᵀ * (F * Wᵀ)ᵀ = F * (Wᵀ * W) * Fᵀ := by simp only [transpose_mul, transpose_transpose, Matrix.mul_assoc]
 
 private lemma gram_of_adapter {d : ℕ} {F G W : Matrix (Fin d) (Fin d) ℝ} (h : F * Fᵀ = G * Gᵀ)
     (hG : G = F * Wᵀ) : F * Fᵀ = F * (Wᵀ * W) * Fᵀ := by exact gram_glue h hG (mul_transpose_gram F W)
@@ -243,21 +218,6 @@ theorem skill_transplant {α : Type*} {d : ℕ} (f g : Rep α d)
 
 /-! ### Quantitative transfer under approximate alignment -/
 
-private lemma l2norm_eq_norm {d : ℕ} (v : Fin d → ℝ) :
-    l2norm v = ‖(WithLp.toLp 2 v : EuclideanSpace ℝ (Fin d))‖ := by rw [norm_eq_sqrt_real_inner] <;> first | assumption | solve_by_elim (maxDepth := 3) | linarith | positivity | omega | (norm_num; done) | fun_prop | (intros; positivity) | (norm_cast; exact le_top) | (first | apply pow_pos | apply pow_le_one₀ | apply one_le_pow₀) <;> linarith | skip
-
-private lemma l2norm_add_le {d : ℕ} (u v : Fin d → ℝ) : l2norm (u + v) ≤ l2norm u + l2norm v := by simp only [l2norm_eq_norm, WithLp.toLp_add, norm_add_le]
-
-private lemma l2norm_smul {d : ℕ} (c : ℝ) (v : Fin d → ℝ) : l2norm (c • v) = |c| * l2norm v := by simp only [l2norm_eq_norm, WithLp.toLp_smul, norm_smul, Real.norm_eq_abs]
-
-private lemma l2norm_neg {d : ℕ} (v : Fin d → ℝ) : l2norm (-v) = l2norm v := by simp only [PlatonicRep.AdapterTransfer.l2norm_eq_norm, WithLp.toLp_neg, _root_.norm_neg]
-
-private lemma toLp_sum_fin {d m : ℕ} (v : Fin m → Fin d → ℝ) :
-    (WithLp.toLp 2 (∑ i, v i) : EuclideanSpace ℝ (Fin d)) = ∑ i, WithLp.toLp 2 (v i) := by exact WithLp.toLp_sum _ _ _ v
-
-private lemma l2norm_sum_le {d m : ℕ} (v : Fin m → Fin d → ℝ) :
-    l2norm (∑ i, v i) ≤ ∑ i, l2norm (v i) := by simp only [l2norm_eq_norm, toLp_sum_fin, norm_sum_le]
-
 private lemma l2norm_le_of_eq_add {d : ℕ} (x y z : Fin d → ℝ) (h : x = y + z) :
     l2norm x ≤ l2norm y + l2norm z := by
       subst h
@@ -279,22 +239,16 @@ private lemma sub_eq_neg_sub_fin {d : ℕ} (u v : Fin d → ℝ) : u - v = -(v -
 
 private lemma l2norm_sub_comm {d : ℕ} (u v : Fin d → ℝ) : l2norm (u - v) = l2norm (v - u) := by exact l2norm_eq_of_neg _ _ (sub_eq_neg_sub_fin u v)
 
-private lemma mulVec_sum_fin {d m : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) (v : Fin m → Fin d → ℝ) :
+private lemma mulVec_sum_fin {d e m : ℕ} (A : Matrix (Fin e) (Fin d) ℝ) (v : Fin m → Fin d → ℝ) :
     A *ᵥ (∑ i, v i) = ∑ i, A *ᵥ v i := by exact mulVec_sum A _ v
 
-private lemma mulVec_smul_sum {d m : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) (c : Fin m → ℝ)
-    (u : Fin m → Fin d → ℝ) : ∑ i, A *ᵥ (c i • u i) = ∑ i, c i • (A *ᵥ u i) := by simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+private lemma mulVec_smul_sum {d e m : ℕ} (A : Matrix (Fin e) (Fin d) ℝ) (c : Fin m → ℝ)
+    (u : Fin m → Fin d → ℝ) : ∑ i, A *ᵥ (c i • u i) = ∑ i, c i • (A *ᵥ u i) := by simp only [mulVec_smul]
 
-private lemma mulVec_combination {d m : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) (c : Fin m → ℝ)
+private lemma mulVec_combination {d e m : ℕ} (A : Matrix (Fin e) (Fin d) ℝ) (c : Fin m → ℝ)
     (u : Fin m → Fin d → ℝ) : A *ᵥ (∑ i, c i • u i) = ∑ i, c i • (A *ᵥ u i) := by exact Eq.trans (mulVec_sum_fin A _) (mulVec_smul_sum A c u)
 
-private lemma sub_glue {d : ℕ} {x y x' y' z : Fin d → ℝ} (h : x = x') (k : y = y')
-    (e : x' - y' = z) : x - y = z := by exact Eq.trans (Eq.trans (congrArg (fun x => x - y) h) (congrArg (fun x => x' - x) (Eq.symm (Eq.symm k)))) e
-
-private lemma sum_smul_sub {d m : ℕ} (c : Fin m → ℝ) (u v : Fin m → Fin d → ℝ) :
-    ∑ i, c i • u i - ∑ i, c i • v i = ∑ i, c i • (u i - v i) := by simp only [smul_sub, Finset.sum_sub_distrib]
-
-private lemma combination_sub {d m : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {c : Fin m → ℝ}
+private lemma combination_sub {d e m : ℕ} {A B : Matrix (Fin e) (Fin d) ℝ} {c : Fin m → ℝ}
     {u : Fin m → Fin d → ℝ} : A *ᵥ (∑ i, c i • u i) - B *ᵥ (∑ i, c i • u i) =
       ∑ i, c i • (A *ᵥ u i - B *ᵥ u i) := by simp only [mulVec_combination, smul_sub, Finset.sum_sub_distrib]
 
@@ -340,45 +294,27 @@ private lemma l2norm_combination_le {d m : ℕ} {c : Fin m → ℝ} {v : Fin m �
 private lemma l2norm_le_congr {d : ℕ} {x y : Fin d → ℝ} {r : ℝ} (e : x = y) (h : l2norm y ≤ r) :
     l2norm x ≤ r := by exact le_of_eq_of_le (congrArg (fun x => l2norm x) e) h
 
-private lemma combination_error_step {d m : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {c : Fin m → ℝ}
+private lemma combination_error_step {d e m : ℕ} {A B : Matrix (Fin e) (Fin d) ℝ} {c : Fin m → ℝ}
     {u : Fin m → Fin d → ℝ} {r : ℝ} (h : l2norm (∑ i, c i • (A *ᵥ u i - B *ᵥ u i)) ≤ r) :
     l2norm (A *ᵥ (∑ i, c i • u i) - B *ᵥ (∑ i, c i • u i)) ≤ r := by exact l2norm_le_congr combination_sub h
 
-private lemma combination_error_mid {d m : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {c : Fin m → ℝ}
-    {u : Fin m → Fin d → ℝ} {r : ℝ} (h : ∀ i, l2norm (A *ᵥ u i - B *ᵥ u i) ≤ r) :
-    l2norm (∑ i, c i • (A *ᵥ u i - B *ᵥ u i)) ≤ r * ∑ i, |c i| := by exact l2norm_combination_le h
-
-private lemma ce2 {d m : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {c : Fin m → ℝ}
-    {u : Fin m → Fin d → ℝ} {r : ℝ}
-    (h : l2norm (∑ i, c i • (A *ᵥ u i - B *ᵥ u i)) ≤ r * ∑ i, |c i|) :
-    l2norm (A *ᵥ (∑ i, c i • u i) - B *ᵥ (∑ i, c i • u i)) ≤ r * ∑ i, |c i| := by exact combination_error_step h
-
-private lemma combination_error {d m : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {c : Fin m → ℝ}
-    {u : Fin m → Fin d → ℝ} {r : ℝ} (h : ∀ i, l2norm (A *ᵥ u i - B *ᵥ u i) ≤ r) :
-    l2norm (A *ᵥ (∑ i, c i • u i) - B *ᵥ (∑ i, c i • u i)) ≤ r * ∑ i, |c i| := by exact combination_error_step (l2norm_combination_le h)
-
-private lemma anchor_residual {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q : Matrix (Fin d) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    {a : Fin m → α} {W : Matrix (Fin d) (Fin d) ℝ}
+private lemma anchor_residual {α : Type*} {d e m : ℕ} {f : Rep α d} {g : Rep α e} {ε δ : ℝ}
+    {Q : Matrix (Fin e) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
+    {a : Fin m → α} {W : Matrix (Fin e) (Fin d) ℝ}
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (i : Fin m) :
     l2norm (W *ᵥ f (a i) - Q *ᵥ f (a i)) ≤ δ + ε := by exact l2norm_sub_le_of_mid _ _ _ ε δ (hW i) (hQ _)
 
-private lemma error_congr_glue {d : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} {y z : Fin d → ℝ} {r : ℝ} (hy : y = z)
+private lemma error_congr_glue {d e : ℕ} {A B : Matrix (Fin e) (Fin d) ℝ} {y z : Fin d → ℝ} {r : ℝ} (hy : y = z)
     (h : l2norm (A *ᵥ z - B *ᵥ z) ≤ r) : l2norm (A *ᵥ y - B *ᵥ y) ≤ r := by exact le_of_eq_of_le (Eq.trans (congrArg (fun x => PlatonicRep.AdapterTransfer.l2norm x) (congrArg (fun x => x - B *ᵥ y) (congrArg (fun x => A *ᵥ x) hy))) (congrArg (fun x => PlatonicRep.AdapterTransfer.l2norm x) (congrArg (fun x => A *ᵥ z - x) (Eq.symm (congrArg (fun x => B *ᵥ x) (Eq.symm hy)))))) h
 
-private lemma combination_error_rep {α : Type*} {d m : ℕ} {f : Rep α d} {r : ℝ}
-    {A B : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {c : Fin m → ℝ}
-    (h : ∀ i, l2norm (A *ᵥ f (a i) - B *ᵥ f (a i)) ≤ r) :
-    l2norm (A *ᵥ (∑ i, c i • f (a i)) - B *ᵥ (∑ i, c i • f (a i))) ≤ r * ∑ i, |c i| := by exact combination_error h
-
-private lemma transfer_aux_step {α : Type*} {d m : ℕ} {f : Rep α d} {r : ℝ}
-    {Q W : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
+private lemma transfer_aux_step {α : Type*} {d e m : ℕ} {f : Rep α d} {r : ℝ}
+    {Q W : Matrix (Fin e) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
     (hr : ∀ i, l2norm (W *ᵥ f (a i) - Q *ᵥ f (a i)) ≤ r) (hx : f x = ∑ i, c i • f (a i)) :
     l2norm (W *ᵥ f x - Q *ᵥ f x) ≤ r * ∑ i, |c i| := by exact error_congr_glue hx (combination_error_step (l2norm_combination_le hr))
 
-private lemma quantitative_transfer_aux {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q : Matrix (Fin d) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    {a : Fin m → α} {W : Matrix (Fin d) (Fin d) ℝ}
+private lemma quantitative_transfer_aux {α : Type*} {d e m : ℕ} {f : Rep α d} {g : Rep α e} {ε δ : ℝ}
+    {Q : Matrix (Fin e) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
+    {a : Fin m → α} {W : Matrix (Fin e) (Fin d) ℝ}
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) {x : α} {c : Fin m → ℝ}
     (hx : f x = ∑ i, c i • f (a i)) :
     l2norm (W *ᵥ f x - Q *ᵥ f x) ≤ (δ + ε) * ∑ i, |c i| := by exact transfer_aux_step (anchor_residual hQ hW) hx
@@ -391,81 +327,77 @@ private lemma l2norm_sub_comm_le {d : ℕ} {u v : Fin d → ℝ} {r : ℝ} (h : 
 private lemma l2norm_mid {d : ℕ} {u v w : Fin d → ℝ} {ε δ : ℝ} (h₁ : l2norm (u - v) ≤ δ)
     (h₂ : l2norm (v - w) ≤ ε) : l2norm (u - w) ≤ δ + ε := by exact le_trans (l2norm_sub_triangle u v w) (add_le_add h₁ h₂)
 
-private lemma residual_swap {α : Type*} {d : ℕ} {f g : Rep α d} {ε : ℝ} {Q : Matrix (Fin d) (Fin d) ℝ}
+private lemma residual_swap {α : Type*} {d e : ℕ} {f : Rep α d} {g : Rep α e} {ε : ℝ} {Q : Matrix (Fin e) (Fin d) ℝ}
     (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε) {x : α} : l2norm (Q *ᵥ f x - g x) ≤ ε := by exact l2norm_sub_comm_le (hQ x)
 
-private lemma transfer_fixed_step {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q W : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
+private lemma transfer_fixed_step {α : Type*} {d e m : ℕ} {f : Rep α d} {g : Rep α e} {ε δ : ℝ}
+    {Q W : Matrix (Fin e) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
     (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (hx : f x = ∑ i, c i • f (a i))
     (hs : l2norm (Q *ᵥ f x - g x) ≤ ε) :
     l2norm (W *ᵥ f x - g x) ≤ (δ + ε) * ∑ i, |c i| + ε := by exact l2norm_mid (quantitative_transfer_aux hQ hW hx) hs
 
-private lemma quantitative_transfer_fixed {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q : Matrix (Fin d) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    {a : Fin m → α} {W : Matrix (Fin d) (Fin d) ℝ}
+private lemma quantitative_transfer_fixed {α : Type*} {d e m : ℕ} {f : Rep α d} {g : Rep α e} {ε δ : ℝ}
+    {Q : Matrix (Fin e) (Fin d) ℝ} (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
+    {a : Fin m → α} {W : Matrix (Fin e) (Fin d) ℝ}
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) {x : α} {c : Fin m → ℝ}
     (hx : f x = ∑ i, c i • f (a i)) :
     l2norm (W *ᵥ f x - g x) ≤ (δ + ε) * ∑ i, |c i| + ε := by exact transfer_fixed_step hQ hW hx (residual_swap hQ)
 
 private lemma le_add_swap {x y z : ℝ} (h : x ≤ y + z) : x ≤ z + y := by exact by linarith
 
-private lemma tfs2 {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q W : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
-    (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (hx : f x = ∑ i, c i • f (a i))
-    (hr : l2norm (Q *ᵥ f x - g x) ≤ ε) :
-    l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by exact le_add_swap (transfer_fixed_step hQ hW hx hr)
-
-private lemma transfer_swapped {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q W : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
+private lemma transfer_swapped {α : Type*} {d e m : ℕ} {f : Rep α d} {g : Rep α e} {ε δ : ℝ}
+    {Q W : Matrix (Fin e) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
     (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (hx : f x = ∑ i, c i • f (a i)) :
     l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by exact le_add_swap (quantitative_transfer_fixed hQ hW hx)
 
-private lemma quantitative_transfer_and {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    {Q : Matrix (Fin d) (Fin d) ℝ} (hQ : IsOrthogonal Q ∧ ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    {a : Fin m → α} {W : Matrix (Fin d) (Fin d) ℝ}
-    (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) {x : α} {c : Fin m → ℝ}
+private lemma transfer_explicit {α : Type*} {d e m : ℕ} (f : Rep α d) (g : Rep α e) (ε δ : ℝ)
+    (Q W : Matrix (Fin e) (Fin d) ℝ) (hQ : ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε) (a : Fin m → α)
+    (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (x : α) (c : Fin m → ℝ)
     (hx : f x = ∑ i, c i • f (a i)) :
-    l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by exact transfer_swapped hQ.2 hW hx
+    l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by exact transfer_swapped hQ hW hx
 
 /-- **Quantitative OOD transfer.** Alignment defect `ε`, anchor residual `δ`, and the `ℓ¹` size of
-the anchor expansion of the test input control the adapter error on that input. -/
-theorem quantitative_transfer {α : Type*} {d m : ℕ} (f g : Rep α d) (ε δ : ℝ)
-    (hplat : ∃ Q : Matrix (Fin d) (Fin d) ℝ, IsOrthogonal Q ∧ ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    (a : Fin m → α) (W : Matrix (Fin d) (Fin d) ℝ)
+the anchor expansion of the test input control the adapter error on that input. The matrix `Q` that
+aligns the two models is arbitrary: it need not be orthogonal, and the feature dimensions `d` and
+`e` may differ. -/
+theorem quantitative_transfer {α : Type*} {d e m : ℕ} (f : Rep α d) (g : Rep α e) (ε δ : ℝ)
+    (hplat : ∃ Q : Matrix (Fin e) (Fin d) ℝ, ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
+    (a : Fin m → α) (W : Matrix (Fin e) (Fin d) ℝ)
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (x : α) (c : Fin m → ℝ)
     (hx : f x = ∑ i, c i • f (a i)) :
     l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by
       (
-        obtain ⟨Q, hplat1, hplat2⟩ := hplat
-        exact quantitative_transfer_and ⟨hplat1, hplat2⟩ hW hx
+        obtain ⟨Q, hplat1⟩ := hplat
+        exact transfer_explicit f g ε δ Q W hplat1 a hW x c hx
       )
 
 private lemma lipschitz_glue {x y z L : ℝ} (h : x ≤ L * y) (e : y ≤ z) (hL : 0 ≤ L) : x ≤ L * z := by exact le_trans h (mul_le_mul_of_nonneg_left e hL)
 
-private lemma lipschitz_step {d : ℕ} {s : (Fin d → ℝ) → ℝ} {L r : ℝ} {u v : Fin d → ℝ} (hL : 0 ≤ L)
-    (hLip : ∀ u v, |s u - s v| ≤ L * l2norm (u - v)) (h : l2norm (u - v) ≤ r) :
-    |s u - s v| ≤ L * r := by exact lipschitz_glue (hLip u v) h hL
+private lemma skill_transfer_explicit {α : Type*} {d e : ℕ} (f : Rep α d) (g : Rep α e)
+    (W : Matrix (Fin e) (Fin d) ℝ) (x : α) (skillFn : (Fin e → ℝ) → ℝ) (L B : ℝ) (hL : 0 ≤ L)
+    (hLip : ∀ u v, |skillFn u - skillFn v| ≤ L * l2norm (u - v)) (hB : l2norm (W *ᵥ f x - g x) ≤ B) :
+    |skillFn (W *ᵥ f x) - skillFn (g x)| ≤ L * B := by exact lipschitz_glue (hLip _ _) hB hL
 
-private lemma quantitative_transfer_i {α : Type*} {d m : ℕ} {f g : Rep α d} {ε δ : ℝ}
-    (hplat : ∃ Q : Matrix (Fin d) (Fin d) ℝ, IsOrthogonal Q ∧ ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    {W : Matrix (Fin d) (Fin d) ℝ} {a : Fin m → α} {x : α} {c : Fin m → ℝ}
-    (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (hx : f x = ∑ i, c i • f (a i)) :
-    l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i| := by apply quantitative_transfer <;> assumption
+private lemma skill_transfer_of_bound {α : Type*} {d e m : ℕ} (f : Rep α d) (g : Rep α e) (ε δ : ℝ)
+    (W : Matrix (Fin e) (Fin d) ℝ) (x : α) (c : Fin m → ℝ) (skillFn : (Fin e → ℝ) → ℝ) (L : ℝ)
+    (hL : 0 ≤ L) (hLip : ∀ u v, |skillFn u - skillFn v| ≤ L * l2norm (u - v))
+    (hB : l2norm (W *ᵥ f x - g x) ≤ ε + (δ + ε) * ∑ i, |c i|) :
+    |skillFn (W *ᵥ f x) - skillFn (g x)| ≤ L * (ε + (δ + ε) * ∑ i, |c i|) := by apply skill_transfer_explicit <;> assumption
 
 /-- **Quantitative skill transfer** for `L`-Lipschitz downstream skills. -/
-theorem quantitative_skill_transfer {α : Type*} {d m : ℕ} (f g : Rep α d) (ε δ : ℝ)
-    (hplat : ∃ Q : Matrix (Fin d) (Fin d) ℝ, IsOrthogonal Q ∧ ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
-    (a : Fin m → α) (W : Matrix (Fin d) (Fin d) ℝ)
+theorem quantitative_skill_transfer {α : Type*} {d e m : ℕ} (f : Rep α d) (g : Rep α e) (ε δ : ℝ)
+    (hplat : ∃ Q : Matrix (Fin e) (Fin d) ℝ, ∀ u, l2norm (g u - Q *ᵥ f u) ≤ ε)
+    (a : Fin m → α) (W : Matrix (Fin e) (Fin d) ℝ)
     (hW : ∀ i, l2norm (W *ᵥ f (a i) - g (a i)) ≤ δ) (x : α) (c : Fin m → ℝ)
-    (hx : f x = ∑ i, c i • f (a i)) (skillFn : (Fin d → ℝ) → ℝ) (L : ℝ) (hL : 0 ≤ L)
+    (hx : f x = ∑ i, c i • f (a i)) (skillFn : (Fin e → ℝ) → ℝ) (L : ℝ) (hL : 0 ≤ L)
     (hLip : ∀ u v, |skillFn u - skillFn v| ≤ L * l2norm (u - v)) :
     |skillFn (W *ᵥ f x) - skillFn (g x)| ≤ L * (ε + (δ + ε) * ∑ i, |c i|) := by
-      obtain ⟨Q, hplatw⟩ := hplat
-      obtain ⟨hplatwa, hplatwb⟩ := hplatw
-      exact PlatonicRep.AdapterTransfer.lipschitz_glue (hLip (W *ᵥ f x) (g x)) (PlatonicRep.AdapterTransfer.transfer_swapped hplatwb hW hx) hL
+      (
+        obtain ⟨Q, hplat1⟩ := hplat
+        exact skill_transfer_of_bound f g ε δ W x c skillFn L hL hLip (quantitative_transfer f g ε δ ⟨Q, hplat1⟩ a W hW x c hx)
+      )
 
 /-! ### Orthogonal Procrustes -/
 
@@ -492,7 +424,7 @@ private lemma mulVec_dotProduct_mulVec {d : ℕ} {Q : Matrix (Fin d) (Fin d) ℝ
 
 private lemma sub_dotProduct_sub_self {d : ℕ} (u v : Fin d → ℝ) :
     (u - v) ⬝ᵥ (u - v) = u ⬝ᵥ u + v ⬝ᵥ v - 2 * (u ⬝ᵥ v) := by
-      simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+      simp only [dotProduct_sub, sub_dotProduct]
       simp only [dotProduct_comm] at *
       ring1
 
@@ -540,7 +472,7 @@ theorem stitchLoss_orthogonal {α : Type*} {n d : ℕ} (f g : Rep α d) (pts : F
 private lemma eq_of_eq_eq_right {x y z : ℝ} (h : x = y) (e : z = y) : x = z := by exact Eq.trans h (Eq.symm e)
 
 private lemma trace_mul_vecMulVec_eq {d : ℕ} {P : Matrix (Fin d) (Fin d) ℝ} {u v : Fin d → ℝ} :
-    (P * vecMulVec v u).trace = (P *ᵥ v) ⬝ᵥ u := by simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul, trace_vecMulVec, trace_add, trace_sub, trace_smul, trace_one]
+    (P * vecMulVec v u).trace = (P *ᵥ v) ⬝ᵥ u := by simp only [mul_vecMulVec, trace_vecMulVec]
 
 private lemma mulVec_dotProduct_swap {d : ℕ} {Q : Matrix (Fin d) (Fin d) ℝ} {u v : Fin d → ℝ} :
     (Q *ᵥ u) ⬝ᵥ v = (Qᵀ *ᵥ v) ⬝ᵥ u := by
@@ -561,8 +493,6 @@ private lemma trace_mul_diagonal {d : ℕ} {M : Matrix (Fin d) (Fin d) ℝ} {σ 
     (M * Matrix.diagonal σ).trace = ∑ j, M j j * σ j := by simp only [trace, diag_apply, mul_diagonal]
 
 private lemma mul_assoc_four {d : ℕ} {A U D B : Matrix (Fin d) (Fin d) ℝ} : A * (U * D * B) = A * U * D * B := by simp [Matrix.mul_assoc]
-
-private lemma mul_assoc_four' {d : ℕ} {A U D B : Matrix (Fin d) (Fin d) ℝ} : B * (A * U * D) = B * A * U * D := by simp [Matrix.mul_assoc]
 
 private lemma trace_glue {d : ℕ} {X Y Z T : Matrix (Fin d) (Fin d) ℝ} (e : X = Y) (h : Y.trace = Z.trace)
     (k : Z = T) : X.trace = T.trace := by exact Eq.trans (Eq.trans (congrArg (fun x => x.trace) e) h) (congrArg (fun x => x.trace) k)
@@ -608,9 +538,6 @@ private lemma le_one_of_sq_le_one_real {x : ℝ} (h : x ^ 2 ≤ 1) : x ≤ 1 := 
 
 private lemma diag_le_one_of_orthogonal {d : ℕ} {R : Matrix (Fin d) (Fin d) ℝ} (hR : Rᵀ * R = 1)
     (j : Fin d) : R j j ≤ 1 := by exact le_one_of_sq_le_one_real (diag_sq_le_one_of_orthogonal hR j)
-
-private lemma isOrthogonal_transpose_left {d : ℕ} {Q : Matrix (Fin d) (Fin d) ℝ} (h : IsOrthogonal Q) :
-    (Qᵀ)ᵀ * Qᵀ = 1 := by exact h.2
 
 private lemma transpose_mul_mul_mul {d : ℕ} {A B : Matrix (Fin d) (Fin d) ℝ} :
     (A * B)ᵀ * (A * B) = Bᵀ * (Aᵀ * A) * B := by simp only [transpose_mul, Matrix.mul_assoc]
@@ -697,15 +624,6 @@ private lemma stitchLoss_le_of_alignCorr_le {α : Type*} {n d : ℕ} {f g : Rep 
     (h : alignCorr f g pts Q ≤ alignCorr f g pts P) :
     stitchLoss f g pts P ≤ stitchLoss f g pts Q := by exact loss_glue (stitchLoss_of_isOrthogonal hP) (stitchLoss_of_isOrthogonal hQ) h
 
-private lemma and_four {p q r s : Prop} (hp : p) (hq : q) (hr : r) (hs : s) : p ∧ q ∧ r ∧ s := by
-  refine ⟨?_, ?_⟩
-  · assumption
-  · refine ⟨?_, ?_⟩
-    · assumption
-    · refine ⟨?_, ?_⟩
-      · assumption
-      · assumption
-
 private lemma le_eq_glue {x y z : ℝ} (h : x ≤ z) (e : y = z) : x ≤ y := by exact le_of_le_of_eq h (Eq.symm e)
 
 private lemma alignCorr_le_star {α : Type*} {n d : ℕ} {f g : Rep α d} {pts : Fin n → α}
@@ -736,11 +654,11 @@ def householder {d : ℕ} (e : Fin d → ℝ) : Matrix (Fin d) (Fin d) ℝ :=
   1 - (2 : ℝ) • vecMulVec e e
 
 private lemma vecMulVec_self_mulVec {d : ℕ} (e v : Fin d → ℝ) : vecMulVec e e *ᵥ v = (v ⬝ᵥ e) • e := by
-  simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+  simp only [vecMulVec_mulVec, op_smul_eq_smul]
   simp only [dotProduct_comm] at *
 
 private lemma one_sub_smul_mulVec {d : ℕ} (P : Matrix (Fin d) (Fin d) ℝ) (v : Fin d → ℝ) :
-    (1 - (2 : ℝ) • P) *ᵥ v = v - (2 : ℝ) • (P *ᵥ v) := by simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+    (1 - (2 : ℝ) • P) *ᵥ v = v - (2 : ℝ) • (P *ᵥ v) := by simp only [one_mulVec, sub_mulVec, smul_mulVec]
 
 private lemma householder_mulVec {d : ℕ} (e v : Fin d → ℝ) :
     householder e *ᵥ v = v - (2 * (v ⬝ᵥ e)) • e := by simp only [householder, one_sub_smul_mulVec, vecMulVec_self_mulVec, smul_smul]
@@ -749,7 +667,7 @@ private lemma householder_transpose {d : ℕ} {e : Fin d → ℝ} : (householder
 
 private lemma vecMulVec_self_mul_self {d : ℕ} {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) :
     vecMulVec e e * vecMulVec e e = vecMulVec e e := by
-      simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul, he]
+      simp only [smul_vecMulVec, mul_vecMulVec, vecMulVec_mulVec, op_smul_eq_smul, he]
       module
 
 private lemma osx1 {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ} : (1 - A) * (1 - A) = 1 - A - A + A * A := by grind (splits := 4) (ematch := 3)
@@ -786,14 +704,8 @@ private lemma householder_orthogonal {d : ℕ} {e : Fin d → ℝ} (he : e ⬝�
     (householder e)ᵀ * householder e = 1 := by exact transpose_mul_glue householder_transpose (householder_sq he)
 
 private lemma axis_dotProduct {d : ℕ} {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) (c : ℝ) : (c • e) ⬝ᵥ e = c := by
-  simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul, he]
+  simp only [smul_dotProduct, smul_eq_mul, he]
   ring1
-
-private lemma axis_sub {d : ℕ} (e : Fin d → ℝ) (c : ℝ) :
-    c • e - (2 * c) • e - c • e = (-2 : ℝ) • (c • e) := by
-      funext x
-      simp
-      ring
 
 private lemma haxis_glue {d : ℕ} {x e : Fin d → ℝ} {c t : ℝ} (h : x = c • e - (2 * t) • e) (ht : t = c) :
     x - c • e = (-2 : ℝ) • (c • e) := by
@@ -813,11 +725,6 @@ private lemma l2norm_smul_i {d : ℕ} {c : ℝ} {v : Fin d → ℝ} : l2norm (c 
 private lemma l2norm_axis_pos {d : ℕ} {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) {c : ℝ} (hc : c ≠ 0) :
     0 < l2norm (c • e) := by exact abs_pos_glue l2norm_smul_i (l2norm_unit he) hc
 
-private lemma hfix_glue {d : ℕ} {x v e : Fin d → ℝ} {c : ℝ} (h : x = v - (2 * c) • e) (hc : c = 0) :
-    x = v := by
-      funext x1
-      simp_all
-
 private lemma householder_fix {d : ℕ} {e v : Fin d → ℝ} (hv : v ⬝ᵥ e = 0) :
     householder e *ᵥ v = v := by
       rw [householder_mulVec]
@@ -831,27 +738,16 @@ private lemma l2norm_neg_two_glue {d : ℕ} {x y : Fin d → ℝ} (h : x = (-2 :
 private lemma householder_axis_l2norm {d : ℕ} {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) {c : ℝ} :
     l2norm (householder e *ᵥ (c • e) - c • e) = 2 * l2norm (c • e) := by exact l2norm_neg_two_glue (householder_axis_error he)
 
-private lemma and_four_d {p q r s : Prop} (hp : p) (hq : q) (hr : r) (hs : s) : p ∧ q ∧ r ∧ s := by
-  refine ⟨?_, ?_⟩
-  · assumption
-  · refine ⟨?_, ?_⟩
-    · assumption
-    · refine ⟨?_, ?_⟩
-      · assumption
-      · assumption
-
 private lemma starvation_kernel {α : Type*} {d : ℕ} {f g : Rep α d} (hgf : g = f) :
     ∀ x y, repKernel f x y = repKernel g x y := by
-      intro x
-      intro y
+      intro x y
       subst hgf
       exact Eq.refl (repKernel g x y)
 
 private lemma starvation_fit {α : Type*} {d : ℕ} {f g : Rep α d} (hgf : g = f)
     {S : Set α} {e : Fin d → ℝ} (hS : ∀ s ∈ S, f s ⬝ᵥ e = 0) :
     ∀ s ∈ S, householder e *ᵥ f s = g s := by
-      intro s
-      intro h
+      intro s h
       subst hgf
       exact householder_fix (hS s h)
 
@@ -864,16 +760,6 @@ private lemma two_mul_pos_glue {x y : ℝ} (h : x = 2 * y) (hy : 0 < y) : x = 2 
 private lemma starvation_axis {d : ℕ} {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) {c : ℝ} (hc : c ≠ 0) :
     l2norm (householder e *ᵥ (c • e) - c • e) = 2 * l2norm (c • e) ∧
       0 < l2norm (householder e *ᵥ (c • e) - c • e) := by exact ⟨(two_mul_pos_glue (householder_axis_l2norm he) (l2norm_axis_pos he hc)).1, (two_mul_pos_glue (householder_axis_l2norm he) (l2norm_axis_pos he hc)).2⟩
-
-private lemma sv0 {d : ℕ} {e u : Fin d → ℝ} (he : e ⬝ᵥ e = 1) {c : ℝ} (hc : c ≠ 0) (hu : u = c • e) :
-    l2norm (householder e *ᵥ u - u) = 2 * l2norm u ∧ 0 < l2norm (householder e *ᵥ u - u) := by
-      refine ⟨?_, ?_⟩
-      · subst hu
-        exact householder_axis_l2norm he
-      · subst hu
-        (have h_inst := starvation_axis he hc; simp only [h_inst])
-        obtain ⟨h_insta, h_instb⟩ := h_inst
-        exact of_eq_true (Eq.trans (congrArg (LT.lt 0) (Eq.symm h_insta)) (eq_true h_instb))
 
 private lemma starvation_vec {d : ℕ} {e u v : Fin d → ℝ} (he : e ⬝ᵥ e = 1) {c : ℝ} (hc : c ≠ 0)
     (hu : u = c • e) (hv : v = u) :
@@ -900,9 +786,6 @@ the features `f x`. -/
 def MissesAlong {α : Type*} {d : ℕ} (H : Matrix (Fin d) (Fin d) ℝ) (f g : Rep α d) (x : α) : Prop :=
   l2norm (H *ᵥ f x - g x) = 2 * l2norm (f x) ∧ 0 < l2norm (H *ᵥ f x - g x)
 
-private lemma mal1 {α : Type*} {d : ℕ} {f g : Rep α d} (hgf : g = f) {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1)
-    {x : α} {c : ℝ} (hc : c ≠ 0) (hx : f x = c • e) : MissesAlong (householder e) f g x := by apply svp <;> assumption
-
 private lemma mal2 {α : Type*} {d : ℕ} {f g : Rep α d} (hgf : g = f) {e : Fin d → ℝ} (he : e ⬝ᵥ e = 1) :
     ∀ x (c : ℝ), c ≠ 0 → f x = c • e → MissesAlong (householder e) f g x := by apply svp <;> assumption
 
@@ -927,11 +810,6 @@ private lemma arc234 {α : Type*} {d : ℕ} {f g : Rep α d} (hgf : g = f)
         l2norm (householder e *ᵥ f x - g x) = 2 * l2norm (f x) ∧
           0 < l2norm (householder e *ᵥ f x - g x) := by exact ⟨householder_orthogonal he, (arc34 hgf he hS).1, fun x c a a1 => ⟨(starvation_error hgf he x c a a1).1, (starvation_error hgf he x c a a1).2⟩⟩
 
-private lemma and2 {p q : Prop} (hp : p) (hq : q) : p ∧ q := by
-  refine ⟨?_, ?_⟩
-  · assumption
-  · assumption
-
 /-- **Anchor starvation.** If all anchors lie in the hyperplane orthogonal to a unit vector `e`,
 the Householder adapter is orthogonal and has zero anchor loss even for identical models, yet on
 every input whose features are a nonzero real multiple of `e` its error is positive and equal to
@@ -947,23 +825,17 @@ theorem anchor_rank_deficiency_ood_catastrophe {α : Type*} {d : ℕ} (f g : Rep
 
 private lemma nogo_left : (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ)ᵀ * !![1, 0; 0, -1] = 1 := by
   ext i j
-  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Matrix.trace, Matrix.det_fin_two, Matrix.det_fin_three, Fin.sum_univ_two, Fin.sum_univ_three] <;> ring
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
 
 private lemma nogo_right : (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) * (!![1, 0; 0, -1])ᵀ = 1 := by
   ext i j
-  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Matrix.trace, Matrix.det_fin_two, Matrix.det_fin_three, Fin.sum_univ_two, Fin.sum_univ_three] <;> ring
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
 
 private lemma nogo_isOrthogonal : IsOrthogonal (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) := by
   (
     unfold IsOrthogonal
     exact ⟨nogo_left, nogo_right⟩
   )
-
-private lemma nogo_anchor : (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ ![1, 0] = ![1, 0] := by
-  ext i
-  fin_cases i <;> simp <;> ring
-
-private lemma nogo_moved_value : ((!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ ![0, 1]) 1 = -1 := by simp
 
 private lemma ne_of_apply_one {u : Fin 2 → ℝ} (h : u 1 = -1) : u ≠ ![0, 1] := by
   intro h1
@@ -973,17 +845,10 @@ private lemma ne_of_apply_one {u : Fin 2 → ℝ} (h : u 1 = -1) : u ≠ ![0, 1]
 private lemma nogo_moved : (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ ![0, 1] ≠ ![0, 1] := by simp [ne_of_apply_one]
 
 private lemma nogo_fit : ∀ s ∈ ({0} : Set (Fin 2)), (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ
-    (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) s = (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) s := by simpa using nogo_anchor
+    (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) s = (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) s := by simp
 
 private lemma nogo_miss : (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ
     (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) 1 ≠ (![![1, 0], ![0, 1]] : Rep (Fin 2) 2) 1 := by exact nogo_moved
-
-private lemma nww {f : Rep (Fin 2) 2} {S : Set (Fin 2)} {W : Matrix (Fin 2) (Fin 2) ℝ} {y : Fin 2}
-    (hS : S.Nonempty) (hW : IsOrthogonal W) (hfit : ∀ s ∈ S, W *ᵥ f s = f s)
-    (hm : W *ᵥ f y ≠ f y) :
-    ∃ (f g : Rep (Fin 2) 2) (S : Set (Fin 2)) (W : Matrix (Fin 2) (Fin 2) ℝ),
-    S.Nonempty ∧ (∀ x y, repKernel f x y = repKernel g x y) ∧ IsOrthogonal W ∧
-      (∀ s ∈ S, W *ᵥ f s = g s) ∧ ∃ x, W *ᵥ f x ≠ g x := by exact ⟨f, f, S, W, hS, fun x y1 => rfl, hW, hfit, y, hm⟩
 
 private lemma nwA {f : Rep (Fin 2) 2}
     (hfit : ∀ s ∈ ({0} : Set (Fin 2)), (!![1, 0; 0, -1] : Matrix (Fin 2) (Fin 2) ℝ) *ᵥ f s = f s)
@@ -1012,13 +877,6 @@ private lemma afm2 : AnchorFitMisses := by exact afm1 (fun s1 hc => nogo_fit _ h
 private lemma nogo_witness : ∃ (f g : Rep (Fin 2) 2) (S : Set (Fin 2)) (W : Matrix (Fin 2) (Fin 2) ℝ),
     S.Nonempty ∧ (∀ x y, repKernel f x y = repKernel g x y) ∧ IsOrthogonal W ∧
       (∀ s ∈ S, W *ᵥ f s = g s) ∧ ∃ x, W *ᵥ f x ≠ g x := by exact afm2
-
-private lemma nwp {f g : Rep (Fin 2) 2} {S : Set (Fin 2)} {W : Matrix (Fin 2) (Fin 2) ℝ} {x : Fin 2}
-    (h : ∀ (f g : Rep (Fin 2) 2) (S : Set (Fin 2)) (W : Matrix (Fin 2) (Fin 2) ℝ),
-      S.Nonempty → (∀ x y, repKernel f x y = repKernel g x y) → IsOrthogonal W →
-      (∀ s ∈ S, W *ᵥ f s = g s) → ∀ x, W *ᵥ f x = g x)
-    (hS : S.Nonempty) (hk : ∀ x y, repKernel f x y = repKernel g x y) (hW : IsOrthogonal W)
-    (hf : ∀ s ∈ S, W *ᵥ f s = g s) : W *ᵥ f x = g x := by exact h f g S W hS hk hW hf x
 
 private lemma nwr
     (h : ∀ (f g : Rep (Fin 2) 2) (S : Set (Fin 2)) (W : Matrix (Fin 2) (Fin 2) ℝ),

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic
@@ -6,7 +7,9 @@ namespace SageAudit.Survival
 open Filter
 open scoped Topology
 def survival {n : ℕ} (p : Fin n → ℝ) := ∏ i, (1 - p i)
+/-- Arithmetic mean of `p`. For `n = 0` it is `0`, since Mathlib sets `0 / 0 = 0`. -/
 def mean {n : ℕ} (p : Fin n → ℝ) := (∑ i, p i) / n
+/-- Survival of `n` steps with the same loss `k / N`. For `N = 0` Mathlib sets this loss to `0`. -/
 def homogeneous (k N : ℝ) (n : ℕ) := survival (fun _ : Fin n => k/N)
 
 variable {n : ℕ}

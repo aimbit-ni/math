@@ -1,6 +1,15 @@
 -- SPDX-License-Identifier: MIT
 import PlatonicRep
 
+#print axioms PlatonicRep.centerMatrix_eq_zero_of_le_one
+#print axioms PlatonicRep.centerMatrix_gram_const
+#print axioms PlatonicRep.cka_eq_zero_of_center_left
+#print axioms PlatonicRep.cka_eq_zero_of_center_right
+#print axioms PlatonicRep.l2norm_eq_norm
+#print axioms PlatonicRep.l2norm_add_le
+#print axioms PlatonicRep.l2norm_smul
+#print axioms PlatonicRep.l2norm_neg
+#print axioms PlatonicRep.l2norm_sum_le
 #print axioms PlatonicRep.KernelIsometry.repKernel_orthogonal_invariant
 #print axioms PlatonicRep.KernelIsometry.repDistSq_rigid_invariant
 #print axioms PlatonicRep.KernelIsometry.centerMatrix_add_bias
@@ -23,8 +32,13 @@ import PlatonicRep
 #print axioms PlatonicRep.MultitaskPMI.multitask_whitened_convergence
 #print axioms PlatonicRep.MultitaskPMI.ncePairLoss_min
 #print axioms PlatonicRep.MultitaskPMI.ncePairLoss_eq_min_iff
+#print axioms PlatonicRep.MultitaskPMI.ncePairLoss_zero_no_minimizer
 #print axioms PlatonicRep.MultitaskPMI.pairOptimal_kernel_eq_pmi
+#print axioms PlatonicRep.MultitaskPMI.modalOptimal_kernel_eq_modal_pmi
+#print axioms PlatonicRep.MultitaskPMI.pushPos_equiv
+#print axioms PlatonicRep.MultitaskPMI.pushMarg_equiv
 #print axioms PlatonicRep.MultitaskPMI.cross_modal_pmi_convergence
+#print axioms PlatonicRep.MultitaskPMI.modalOptimal_of_noninjective_view
 #print axioms PlatonicRep.MultitaskPMI.pairOptimal_unrealizable
 #print axioms PlatonicRep.MultitaskPMI.pmiScore_product
 #print axioms PlatonicRep.MultitaskPMI.bad_view_kernel_eq_world_iff
@@ -48,6 +62,11 @@ import PlatonicRep
 #print axioms PlatonicRep.ThetaWeightSpace.theta_canonical_head_unique
 #print axioms PlatonicRep.ThetaWeightSpace.canonical_head_needs_spanning_nogo
 #print axioms PlatonicRep.ThetaWeightSpace.hive_single_backbone_merge
+#print axioms PlatonicRep.ThetaWeightSpace.swigluEval_perm_diag_invariant
+#print axioms PlatonicRep.ThetaWeightSpace.swiglu_opposite_gauge_midpoint_zero
+#print axioms PlatonicRep.ThetaWeightSpace.swiglu_diag_gauge_midpoint_collapse_nogo
+#print axioms PlatonicRep.ThetaWeightSpace.swiglu_shared_base_multi_adapter_decomp
+#print axioms PlatonicRep.ThetaWeightSpace.swiglu_multi_adapter_remainder_le
 #print axioms PlatonicRep.ViewTopology.mutualKnn_comm
 #print axioms PlatonicRep.ViewTopology.mutualKnn_mem_unit_interval
 #print axioms PlatonicRep.ViewTopology.mutualKnn_eq_one_iff
@@ -61,3 +80,24 @@ import PlatonicRep
 #print axioms PlatonicRep.ViewTopology.line_cka_lt_one
 #print axioms PlatonicRep.ViewTopology.ordinal_alignment_without_isometry
 #print axioms PlatonicRep.ViewTopology.tie_breaks_ordinal_agreement
+#print axioms PlatonicRep.ViewTopology.knnSet_card_of_no_ties
+#print axioms PlatonicRep.ViewTopology.distWarp_zero
+#print axioms PlatonicRep.ViewTopology.distWarp_strictMono
+#print axioms PlatonicRep.ViewTopology.repDistSq_onehot_eq_warp
+#print axioms PlatonicRep.ViewTopology.scheduleRep_no_ties
+#print axioms PlatonicRep.ViewTopology.scheduleRep_knnSet_card
+#print axioms PlatonicRep.ViewTopology.schedule_mutualKnn_eq_one
+#print axioms PlatonicRep.ViewTopology.cka_onehot_eq
+#print axioms PlatonicRep.ViewTopology.cka_onehot_le
+#print axioms PlatonicRep.ViewTopology.mutualKnn_one_cka_le
+#print axioms PlatonicRep.ViewTopology.mutualKnn_one_cka_collapse
+#print axioms PlatonicRep.ProtocolAndSuperposition.modeGain_hard_threshold_zero
+#print axioms PlatonicRep.ProtocolAndSuperposition.modeGain_soft_threshold
+#print axioms PlatonicRep.ProtocolAndSuperposition.modeGain_whitened_vs_ridge_duality
+#print axioms PlatonicRep.ProtocolAndSuperposition.skip_stream_error_eq
+#print axioms PlatonicRep.ProtocolAndSuperposition.inverted_jump_r2
+#print axioms PlatonicRep.ProtocolAndSuperposition.skip_stream_mse_illusion
+#print axioms PlatonicRep.ProtocolAndSuperposition.skip_stream_illusion_witness
+#print axioms PlatonicRep.ProtocolAndSuperposition.joint_factor_zero_stationary_trap
+#print axioms PlatonicRep.ProtocolAndSuperposition.joint_factor_loss_stationary
+#print axioms PlatonicRep.ProtocolAndSuperposition.superposition_linear_stitching_nullspace

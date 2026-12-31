@@ -91,26 +91,26 @@ abbrev Component (Ω : Type*) := (List Ω → Batch Ω) × (Ω → Ω → Ω)
 def hydrate (hs : List (Component Ω)) (xs : List Ω) :=
   hs.foldl (fun acc h => applyBatch h.2 acc (h.1 xs)) xs
 
-def score (ss : List (Component Ω)) (xs : List Ω) :=
+def pipelineScore (ss : List (Component Ω)) (xs : List Ω) :=
   ss.foldl (fun acc s => applyBatch s.2 acc (s.1 acc)) xs
 
 def increment : Component ℕ := (fun xs => xs.map (fun x => some (x+1)), fun _ y => y)
 
 theorem snapshot_vs_sequential (n : ℕ) :
-    hydrate [increment,increment] [n] = [n+1] ∧ score [increment,increment] [n] = [n+2] := by
+    hydrate [increment,increment] [n] = [n+1] ∧ pipelineScore [increment,increment] [n] = [n+2] := by
       refine ⟨?_, ?_⟩
       · rfl
       · rfl
 
 theorem scorer_suffix (a b : List (Component Ω)) (xs : List Ω) :
-    score (a ++ b) xs = score b (score a xs) := by fun_induction List.append a b <;> simp_all [XAlgoAudit.Pipeline.score]
+    pipelineScore (a ++ b) xs = pipelineScore b (pipelineScore a xs) := by fun_induction List.append a b <;> simp_all [XAlgoAudit.Pipeline.pipelineScore]
 
 theorem failed_scorer_removable (a b : List (Component Ω)) (xs : List Ω) (u : Ω → Ω → Ω) :
-    score (a ++ (fun ys => List.replicate ys.length none, u) :: b) xs = score (a ++ b) xs := by simp [score, List.foldl_append, failed_batch]
+    pipelineScore (a ++ (fun ys => List.replicate ys.length none, u) :: b) xs = pipelineScore (a ++ b) xs := by simp [pipelineScore, List.foldl_append, failed_batch]
 
 theorem score_length (ss : List (Component Ω)) (xs : List Ω) :
-    (score ss xs).length = xs.length := by
-      unfold score
+    (pipelineScore ss xs).length = xs.length := by
+      unfold pipelineScore
       induction ss generalizing xs <;> simp_all [batch_length]
 
 theorem fetch_length (hs : List (Component Ω)) (xs acc : List Ω) :
@@ -308,7 +308,7 @@ the initial filter's removals, kept distinct from post-selection removals. -/
 def execute (sources : List (Option (List Ω))) (hs ss post : List (Component Ω))
     (fs after : List (Stage Ω)) (le : Ω → Ω → Bool) (k limit : ℕ) :=
   let r := chain fs (hydrate hs (collect sources))
-  let s := select le k (score ss r.1)
+  let s := select le k (pipelineScore ss r.1)
   let t := finish post after limit s
   (t.1, t.2.1, t.2.2, r.2)
 

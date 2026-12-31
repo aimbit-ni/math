@@ -301,6 +301,7 @@ theorem tiling_invariance (f : ℕ → ℚ) (i : ℕ) :
 
 /- Matrix slices are decoded weights. Expert ids below are in bounds.
 Fin E corresponds to the successful bounds checks in moe_slice. -/
+/-- The LoRA scale `(alpha / rank) * user_scale`. For `rank = 0` it is `0` by Mathlib's convention. -/
 def effective_scale (alpha user_scale : ℚ) (rank : ℕ) : ℚ :=
   (alpha / rank) * user_scale
 
@@ -322,9 +323,9 @@ def delta (A : Matrix R I) (B : Matrix O R) (x : Fin I → ℚ) (o : Fin O) : �
   ∑ k : Fin R, B o k * (∑ j : Fin I, A k j * x j)
 
 theorem delta_zero_A (B : Matrix O R) (x : Fin I → ℚ) (o : Fin O) :
-    delta 0 B x o = 0 := by simp (disch := first | assumption | fun_prop | positivity | solve_by_elim (maxDepth := 3)) [TundraAudit.LoRA.delta]
+    delta 0 B x o = 0 := by simp [TundraAudit.LoRA.delta]
 theorem delta_zero_B (A : Matrix R I) (x : Fin I → ℚ) (o : Fin O) :
-    delta (O := O) A 0 x o = 0 := by simp (disch := first | assumption | fun_prop | positivity | solve_by_elim (maxDepth := 3)) [TundraAudit.LoRA.delta]
+    delta (O := O) A 0 x o = 0 := by simp [TundraAudit.LoRA.delta]
 
 variable (A : Fin E → Matrix R I) (B : Fin E → Matrix O R)
 open scoped Classical

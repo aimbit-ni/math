@@ -112,17 +112,19 @@ def preScale (t n weighted bonus factor : ℝ) :=
 
 def diversity (decay floorValue power : ℝ) := (1-floorValue) * decay^power + floorValue
 
+/-- Shifts the log-odds of `p` toward the global logit, with the shift clipped to `limit`. At `p = 1` the quotient
+`p / (1 - p)` and its logarithm are `0` by Mathlib's convention, so there the log-odds count as `0`. -/
 def recentered (p user globalLogit limit : ℝ) :=
   let delta := clip (-limit) limit (user-globalLogit)
   1 / (1 + Real.exp (-(Real.log (p/(1-p)) - delta)))
 
-def blend (p target strength : ℝ) :=
+def probabilityBlend (p target strength : ℝ) :=
   if 1/10000000 ≤ p ∧ p ≤ 1-1/10000000 then
     clip (1/10000000) (1-1/10000000) ((1-strength)*p + strength*target)
   else p
 
 def debias (p user globalLogit limit strength : ℝ) :=
-  blend p (recentered p user globalLogit limit) strength
+  probabilityBlend p (recentered p user globalLogit limit) strength
 
 variable {x y t n w p q : ℝ}
 
@@ -217,17 +219,17 @@ theorem continuation_drift : ((1/2:ℝ)*10 + 1/2*30)/(1/2+1/2) ≠
       intro h
       norm_num at *
 
-theorem outside_untouched (h : 1 < p) : debias p x y t w = p := by simp only [debias, blend, clip, recentered]; split_ifs <;> linarith
+theorem outside_untouched (h : 1 < p) : debias p x y t w = p := by simp only [debias, probabilityBlend, clip, recentered]; split_ifs <;> linarith
 
-theorem debias_midpoint : debias (1/2) x x 1 1 = 1/2 := by norm_num [debias, blend, clip, recentered]
+theorem debias_midpoint : debias (1/2) x x 1 1 = 1/2 := by norm_num [debias, probabilityBlend, clip, recentered]
 
 theorem blend_unit (hp : 1/10000000 ≤ p) (hq : p ≤ 1-1/10000000) :
-    1/10000000 ≤ blend p x w ∧ blend p x w ≤ 1-1/10000000 := by
+    1/10000000 ≤ probabilityBlend p x w ∧ probabilityBlend p x w ≤ 1-1/10000000 := by
       refine ⟨?_, ?_⟩
-      · simp only [blend, clip]; split_ifs <;> grind
-      · simp only [blend, clip]; split_ifs <;> grind
+      · simp only [probabilityBlend, clip]; split_ifs <;> grind
+      · simp only [probabilityBlend, clip]; split_ifs <;> grind
 
-theorem extrapolation : blend (1/2) (1/4) (-1) = 3/4 := by norm_num [blend, clip]
+theorem extrapolation : probabilityBlend (1/2) (1/4) (-1) = 3/4 := by norm_num [probabilityBlend, clip]
 
 theorem stale_future (now trained : ℤ) (h : now ≤ trained) (age : ℤ) (ha : 0 < age) :
     ¬ age*1000 < now-trained := by
@@ -242,6 +244,7 @@ noncomputable section
 open Matrix Finset
 open scoped Matrix
 
+/-- Exponential quality weight of a normalized score. For `maxScore = 0` Mathlib sets the quotient to `0`, so the weight is `1`. -/
 def quality (alpha score maxScore : ℝ) := Real.exp (alpha * (score / maxScore))
 def alphaOf (theta : ℝ) := let t := min (1 - 1/1000000) (max 0 theta); t / (2*(1-t))
 
@@ -274,34 +277,35 @@ theorem score_order {a m x y : ℝ} (ha : 0 < a) (hm : 0 < m) (hxy : x < y) :
 def residual (L : Matrix (Fin n) (Fin n) ℝ) (C : ℕ → Fin n → ℝ)
     (k : ℕ) (u i : Fin n) := L u i - ∑ t ∈ range k, C t u * C t i
 
+/-- One Cholesky coefficient. For `pivot ≤ 0` the root is `0`, and Mathlib sets the quotient to `0`. -/
 def coeff (cross pivot : ℝ) := cross / Real.sqrt pivot
-def update (diag cross pivot : ℝ) := diag - (coeff cross pivot)^2
+def pivotUpdate (diag cross pivot : ℝ) := diag - (coeff cross pivot)^2
 
 theorem residual_step (L : Matrix (Fin n) (Fin n) ℝ) (C : ℕ → Fin n → ℝ)
     (k : ℕ) (u i : Fin n) :
     residual L C (k+1) u i = residual L C k u i - C k u * C k i := by simp_all [residual, Finset.sum_range_succ]; ring
 
 theorem schur_diagonal (a b p : ℝ) (hp : 0 < p) :
-    update a b p = a - b^2/p := by simp (disch := positivity) [update, coeff, div_pow, Real.sq_sqrt]
+    pivotUpdate a b p = a - b^2/p := by simp (disch := positivity) [pivotUpdate, coeff, div_pow, Real.sq_sqrt]
 
 theorem schur_cross (a b c p : ℝ) (hp : 0 < p) :
     a - coeff b p * coeff c p = a - b*c/p := by simp (disch := positivity) [coeff, div_mul_div_comm, Real.mul_self_sqrt]
 
-theorem pivot_annihilation (p : ℝ) (hp : 0 < p) : update p p p = 0 := by simp (disch := positivity) [update, coeff, Real.sq_sqrt]
+theorem pivot_annihilation (p : ℝ) (hp : 0 < p) : pivotUpdate p p p = 0 := by simp (disch := positivity) [pivotUpdate, coeff, Real.sq_sqrt]
 
-theorem duplicate (p : ℝ) (hp : 0 < p) : update p (-p) p = 0 := by simp (disch := positivity) [update, coeff, div_pow, Real.sq_sqrt]; field_simp; ring
+theorem duplicate (p : ℝ) (hp : 0 < p) : pivotUpdate p (-p) p = 0 := by simp (disch := positivity) [pivotUpdate, coeff, div_pow, Real.sq_sqrt]; field_simp; ring
 
-theorem residual_decreases (a b p : ℝ) : update a b p ≤ a := by simp (disch := positivity) [update]; nlinarith
+theorem residual_decreases (a b p : ℝ) : pivotUpdate a b p ≤ a := by simp (disch := positivity) [pivotUpdate]; nlinarith
 
-theorem indefinite_example : update 1 (1001/1000) 1 < 0 := by norm_num [update, coeff]
+theorem indefinite_example : pivotUpdate 1 (1001/1000) 1 < 0 := by norm_num [pivotUpdate, coeff]
 
 theorem threshold_guard (x : ℝ) (hx : 1/1000000 < x) : 0 < Real.sqrt x := by exact Real.lt_sqrt_of_sq_lt (by nlinarith [sq_nonneg (x - 1), sq_nonneg (x + 1)])
 
-theorem absolute_cutoff : 0 < update 1 (9999999/10000000) 1 ∧
-    update 1 (9999999/10000000) 1 < 1/1000000 := by
+theorem absolute_cutoff : 0 < pivotUpdate 1 (9999999/10000000) 1 ∧
+    pivotUpdate 1 (9999999/10000000) 1 < 1/1000000 := by
       refine ⟨?_, ?_⟩
-      · norm_num [update, coeff]
-      · norm_num [update, coeff]
+      · norm_num [pivotUpdate, coeff]
+      · norm_num [pivotUpdate, coeff]
 
 /-- Selection order is the column order. Each column has its prior
     coefficients above its diagonal and the square root of its pivot on it. -/

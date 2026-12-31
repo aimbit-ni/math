@@ -58,6 +58,6 @@ An exponent b means magnitude < 2ᵇ. The CUDA comment's 58 and 102 are tight ac
 
 ## Verification and scope
 
-Lean 4 (`v4.33.1`) verifies **68 proofs in [`MfAudit/Spec.lean`](MfAudit/Spec.lean) and 155 in [`MfAudit/KernelVerify.lean`](MfAudit/KernelVerify.lean)** using only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), with zero `sorry` and no compiler-trust decision procedures (`native_decide` / `bv_decide`).
+Lean 4 (`v4.33.1`) verifies **68 proofs in [`MfAudit/Spec.lean`](MfAudit/Spec.lean) and 156 in [`MfAudit/KernelVerify.lean`](MfAudit/KernelVerify.lean)** using only Lean's three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), with zero `sorry` and no compiler-trust decision procedures (`native_decide` / `bv_decide`).
 
 The audit models the stated arithmetic and individual kernel branches. It does not certify full C++/CUDA compilation, host memory management, or hardware execution on a physical GPU.

@@ -24,6 +24,7 @@ def ticket (u : User) : ℝ := if !u.nearZero && premium u then 1 else 0
 def warm (fresh : ℝ) (prior : Option ℝ) := prior.getD fresh
 def normalized (x total : ℝ) := if 0 < total then x / total else 0
 def blend (b u e : ℝ) := (1-b)*u + b*e
+/-- Share `count / total` of the prior score. It is `0` for `total = 0` by Mathlib's convention. -/
 def engagement (prior count total : ℝ) := prior * count / total
 
 theorem uniformStart (u : User) (n : ℝ) (h : 0 < n) :
@@ -186,36 +187,33 @@ def again (diff threshold : ℝ) (i limit : ℤ) := diff > threshold ∧ i + 1 <
 theorem lastRound (d t : ℝ) (limit : ℤ) : ¬again d t (limit-1) limit := by
   intro h
   (
-    have h_1 := h.left
     have h_2 := h.right
   )
   omega
 
 theorem diffBoundary (t : ℝ) (i n : ℤ) : ¬again t t i n := by
   intro h
-  (
-    have h_1 := h.left
-    have h_2 := h.right
-  )
+  have h_1 := h.left
+  have h_2 := h.right
   norm_num at *
 
-def clip (r : ℝ) := min (max r 0) 100
-def score (m : ℝ) := clip (if m ≤ 0 then 0 else 826/5 + 707/100 * Real.log m)
+def clipPercent (r : ℝ) := min (max r 0) 100
+def score (m : ℝ) := clipPercent (if m ≤ 0 then 0 else 826/5 + 707/100 * Real.log m)
 
 theorem scoreRange (m : ℝ) : 0 ≤ score m ∧ score m ≤ 100 := by
   refine ⟨?_, ?_⟩
-  · norm_num [score, clip, le_min_iff, le_max_iff, min_le_iff, max_le_iff]
-  · norm_num [score, clip, le_min_iff, le_max_iff, min_le_iff, max_le_iff]
+  · norm_num [score, clipPercent, le_min_iff, le_max_iff, min_le_iff, max_le_iff]
+  · norm_num [score, clipPercent, le_min_iff, le_max_iff, min_le_iff, max_le_iff]
 
 theorem unitSaturation : score 1 = 100 := by
   simp only [XAlgoAudit.Cred.score]
   norm_num at *
-  grind [XAlgoAudit.Cred.clip]
+  grind [XAlgoAudit.Cred.clipPercent]
 
-theorem belowZero (m : ℝ) (h : m ≤ 0) : score m = 0 := by norm_num [score, clip, h]
+theorem belowZero (m : ℝ) (h : m ≤ 0) : score m = 0 := by norm_num [score, clipPercent, h]
 
 theorem positiveOrder (x y : ℝ) (hx : 0 < x) (h : x ≤ y) : score x ≤ score y := by
-  simp only [score, clip, if_neg (not_le.mpr hx), if_neg (not_le.mpr (hx.trans_le h))]
+  simp only [score, clipPercent, if_neg (not_le.mpr hx), if_neg (not_le.mpr (hx.trans_le h))]
   apply min_le_min_right
   apply max_le_max_right
   linarith [Real.log_le_log hx h]
@@ -224,9 +222,9 @@ theorem scoreCut (m t : ℝ) (hm : 0 < m) (ht : 0 < t) (hu : t ≤ 100) :
     t ≤ score m ↔ (100*t-16520)/707 ≤ Real.log m := by
       constructor
       · intro h
-        (simp only [score, clip, if_neg (not_le.mpr hm), le_min_iff, le_max_iff, hu, not_le.mpr ht, or_false, and_true] at *; linarith)
+        (simp only [score, clipPercent, if_neg (not_le.mpr hm), le_min_iff, le_max_iff, hu, not_le.mpr ht, or_false, and_true] at *; linarith)
       · intro h
-        (simp only [score, clip, if_neg (not_le.mpr hm), le_min_iff, le_max_iff, hu, not_le.mpr ht, or_false, and_true] at *; linarith)
+        (simp only [score, clipPercent, if_neg (not_le.mpr hm), le_min_iff, le_max_iff, hu, not_le.mpr ht, or_false, and_true] at *; linarith)
 
 structure Metrics where
   rows : ℕ
@@ -254,8 +252,8 @@ theorem baselineZero (c : ℕ) (d : ℝ) : relative c 0 d ↔ c = 0 := by
 
 theorem exactBoundary : relative 21 20 (1/20) ∧ relative 19 20 (1/20) := by
   refine ⟨?_, ?_⟩
-  · norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clip, abs_of_nonneg, abs_of_nonpos]
-  · norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clip, abs_of_nonneg, abs_of_nonpos]
+  · norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clipPercent, abs_of_nonneg, abs_of_nonpos]
+  · norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clipPercent, abs_of_nonneg, abs_of_nonpos]
 
 theorem firstSnapshot (m : Metrics) :
     defaults m none ↔ 99/100 ≤ m.mass ∧ m.mass ≤ 201/200 := by
@@ -272,9 +270,6 @@ theorem rejectedLoss (n v k : ℕ) (prev : Option Metrics) :
     ¬defaults ⟨n, budget (1/5) (1/2) (1/2), v, k⟩ prev := by
       intro h
       (
-        have h_1 := h.left
-        have h_2 := h.right.left
-        have h_3 := fun old a => (h.right.right old a).left
         have h_4 := fun old a => (h.right.right old a).right
       )
       simp_all [budget, update, jump, relative, defaults, gates]; linarith
@@ -282,12 +277,11 @@ theorem rejectedLoss (n v k : ℕ) (prev : Option Metrics) :
 theorem zeroTransition (n k : ℕ) : ¬defaults ⟨n,1,1,k⟩ (some ⟨n,1,0,0⟩) := by
   intro h
   (
-    have h_1 := h.left
     have h_2 := h.right.left
   )
   simp_all [relative, defaults, gates]
 
-theorem exactAcceptance : defaults ⟨21,1,19,0⟩ (some ⟨20,1,20,0⟩) := by norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clip, abs_of_nonneg, abs_of_nonpos]
+theorem exactAcceptance : defaults ⟨21,1,19,0⟩ (some ⟨20,1,20,0⟩) := by norm_num [initial, normalized, warm, blend, share, budget, update, jump, pairStep, relative, gates, defaults, score, clipPercent, abs_of_nonneg, abs_of_nonpos]
 
 end XAlgoAudit.Cred
 

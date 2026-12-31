@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Data.Real.Basic
 
 /-- Admissible visibility parameter `V ∈ [0, 1]`

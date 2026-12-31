@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.LinearAlgebra.Matrix.Kronecker
 import Mathlib.Tactic
@@ -7,7 +8,7 @@ open Matrix
 open scoped ComplexOrder Kronecker MatrixOrder
 abbrev Q := Fin 2
 abbrev Pair := Q × Q
-abbrev Op (ι : Type) := Matrix ι ι ℂ
+abbrev Op (ι : Type*) := Matrix ι ι ℂ
 /-- Tensor order (0,2),1. The factor 1/2 is on the ket side of the outer product. -/
 def sign : Pair → ℂ := fun p => !![0,1;-1,0] p.1 p.2
 def half : Pair → ℂ := fun p => sign p / 2
@@ -16,7 +17,7 @@ def proj : Op (Pair × Q) := sing ⊗ₖ (1 : Op Q)
 def observable (S M : Op Q) : Op (Pair × Q) := (S ⊗ₖ (1 : Op Q)) ⊗ₖ M
 
 section Algebra
-variable {A : Type} [Ring A]
+variable {A : Type*} [Ring A]
 lemma compl (p : A) (hi : p*p=p) : (1-p)*(1-p)=1-p :=
   IsIdempotentElem.one_sub (a := p) hi
 lemma kill (p x : A) (h : (1-p)*x=0) : p*x=x :=
@@ -27,7 +28,7 @@ lemma support_both (p a : A) (hl : p*a=a) (hr : a*p=a) : p*a*p=a := by norm_num 
 lemma cycle_regroup (p o a : A) : p*(o*(p*a))=p*o*p*a := by grind (splits := 4) (ematch := 3)
 end Algebra
 section Support
-variable {ι : Type} [Fintype ι] [DecidableEq ι]
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 lemma factor (ρ : Op ι) (h : ρ.PosSemidef) : ∃ X : Op ι, ρ = X * X.conjTranspose :=
   (CStarAlgebra.nonneg_iff_eq_mul_star_self (a := ρ)).mp (Matrix.nonneg_iff_posSemidef.mpr h)
 lemma diff_adj (P : Op ι) (h : P.conjTranspose = P) : (1-P).conjTranspose = 1-P := by norm_num [*]

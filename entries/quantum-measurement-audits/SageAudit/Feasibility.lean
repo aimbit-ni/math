@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.Exclusion
 noncomputable section
 namespace SageAudit.Exclusion

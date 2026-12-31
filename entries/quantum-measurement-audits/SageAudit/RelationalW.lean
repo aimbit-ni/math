@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Data.Real.Basic
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -232,7 +233,8 @@ private theorem one_sub_mul_le_pow (a : ℝ) (ha : a ≤ 1) :
     exact le_trans hlin hmul
 
 /-- **Theorem 9.1d (Full Calculus Proof of the Quantum Zeno Survival Limit, §3.3c & p. 24):**
-`lim_{N → ∞} [cos²(g T / N)]^N = 1` for every coupling `g` and interval `T`! -/
+`lim_{N → ∞} [cos²(g T / N)]^N = 1` for every coupling `g` and interval `T`! The term `N = 0`, where
+`g T / N` is `0` by Mathlib's convention, does not affect the limit. -/
 theorem quantum_zeno_survival_tendsto_one (g T : ℝ) :
     Tendsto (fun N : ℕ => ((Real.cos (g * T / (N : ℝ))) ^ 2) ^ N) atTop (nhds 1) := by
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le'

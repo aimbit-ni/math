@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Data.Real.Basic
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -22,11 +23,11 @@ namespace SageAudit.MembraneGeometry
 
 /-! ## Part I. Area-First Schwarzschild Horizon Criterion & Effective Elasticity (§5–§7, §18) -/
 
-/-- Effective areal radius `R_A(A) = √(A / (4π))` (§5). -/
+/-- Effective areal radius `R_A(A) = √(A / (4π))` (§5). For `pi_val = 0` Mathlib sets the quotient to `0`. -/
 noncomputable def arealRadius (A pi_val : ℝ) : ℝ :=
   Real.sqrt (A / (4 * pi_val))
 
-/-- Critical horizon mass `M_crit(A) = (c² / (2G)) √(A / (4π))` (§6). -/
+/-- Critical horizon mass `M_crit(A) = (c² / (2G)) √(A / (4π))` (§6). For `G = 0` Mathlib sets the quotient to `0`. -/
 noncomputable def schwarzschildAreaCritMass (G c A pi_val : ℝ) : ℝ :=
   (c ^ 2 / (2 * G)) * arealRadius A pi_val
 
@@ -107,7 +108,7 @@ theorem M_back_exact_tautology (G c M R_A tau pi_val : ℝ)
 
 /-! ## Part II. Kerr Spin Sector & Breakthrough 1: Universal Unruh/Hawking Crossover (§7.1–§7.2) -/
 
-/-- Spin-corrected Kerr critical mass `M_crit(A, χ)` (§7.1 p. 6). -/
+/-- Spin-corrected Kerr critical mass `M_crit(A, χ)` (§7.1 p. 6). For `G = 0` Mathlib sets the quotient to `0`. -/
 noncomputable def kerrAreaCritMass (G c A pi_val chi : ℝ) : ℝ :=
   (c ^ 2 / G) * Real.sqrt (A / (8 * pi_val * (1 + Real.sqrt (1 - chi ^ 2))))
 
@@ -158,7 +159,6 @@ theorem kerr_beta_sq_subluminal_bound (chi s : ℝ)
 theorem kerr_gamma_sq_exact (chi s : ℝ) (hs0 : 0 ≤ s) (hs : s ^ 2 = 1 - chi ^ 2) :
     1 / (1 - chi ^ 2 / (2 * (1 + s))) = 2 / (1 + s) := by
   rw [kerr_beta_sq_exact chi s hs (by linarith)]
-  have h1s : 1 + s ≠ 0 := by linarith
   have hsub : 1 - (1 - s) / 2 = (1 + s) / 2 := by ring
   rw [hsub, one_div_div]
 
@@ -167,7 +167,7 @@ Using the manuscript's definitions `r_g = G M / c²`, `R_A = r_g √(2(1 + s))`,
 `Ω_H = χ c / (2 r_g (1 + s))`, `a_∂ = γ_∂² Ω_H² R_A`, `T_U = ℏ a_∂ / (2π c k_B)`,
 and Kerr Hawking temperature `T_H = ℏ c s / (4π k_B r_g (1 + s))`,
 the ratio `T_U / T_H` is **completely independent of `M, G, c, ℏ, k_B`** and equals
-`√2 (1 - s) / (s √(1 + s))`! -/
+`√2 (1 - s) / (s √(1 + s))`! The premises make `T_H ≠ 0`, so Mathlib's convention `x / 0 = 0` is never used. -/
 theorem kerr_unruh_to_hawking_mass_independent
     (hbar c kB r_g chi s pi_val : ℝ)
     (hhbar : hbar ≠ 0) (hc : 0 < c) (hkB : kB ≠ 0) (hrg : 0 < r_g) (hpi : pi_val ≠ 0)
@@ -247,7 +247,8 @@ theorem unruh_hawking_critical_spin_bracket :
 /-! ## Part III. Keplerian Balance, Membrane Wave Speed, EHT Duality & Planck Cutoff (§7.3–§7.4, §13, §17, §23) -/
 
 /-- §7.3 Keplerian circularization balance: at `R_circ = ℓ² / (G M)` and `Ω_K² = G M / R³`,
-centripetal acceleration `Ω_K² R_circ` balances `G M / R_circ²` identically. -/
+centripetal acceleration `Ω_K² R_circ` balances `G M / R_circ²` identically. The premises `G, M, ℓ ≠ 0` give
+`R_circ ≠ 0`, so Mathlib's convention `x / 0 = 0` is never used. -/
 theorem kepler_circularization_balance (G M ell : ℝ)
     (hG : G ≠ 0) (hM : M ≠ 0) (hell : ell ≠ 0) :
     let R := ell ^ 2 / (G * M)
@@ -271,7 +272,8 @@ theorem membrane_wave_speed_iff (T mu c : ℝ) (hT : 0 ≤ T) (hmu : 0 < mu) (hc
 /-- §17 EHT shadow direct/inverse relative-error duality:
 Since `D_pred(M) = 6 √3 G M / c²` is linear in `M`, `M_inv / M - 1 = D_obs / D_pred - 1`,
 which immediately gives `(1 + δ_D)(1 + δ_M) = 1` when comparing `D_pred / D_obs` vs `M_inv / M`
-(explaining Sgr A*'s `+2.81%` vs `-2.73%` and M87*'s `-5.50%` vs `+5.82%`!). -/
+(explaining Sgr A*'s `+2.81%` vs `-2.73%` and M87*'s `-5.50%` vs `+5.82%`!). The case `M = 0` cannot occur: by Mathlib's
+convention `M_inv / 0 = 0`, while `D_obs / D_pred ≠ 0` by the premises. -/
 theorem eht_direct_inverse_duality (D_pred D_obs M M_inv : ℝ)
     (hDp : D_pred ≠ 0) (hDo : D_obs ≠ 0)
     (hrel : M_inv / M = D_obs / D_pred) :
@@ -353,7 +355,7 @@ theorem matter_surface_load_decays (M_U R0 a1 a2 pi_val : ℝ)
   exact mul_lt_mul_of_pos_left hsq (by positivity)
 
 /-- §20 Effective 1D cosmological membrane potential `V(R) = ½ K_U (R - R_*)² - A / R`
-(`A = G M_U M_eff`). -/
+(`A = G M_U M_eff`). Physically `R > 0`; at `R = 0` Mathlib's convention `A / 0 = 0` drops the attractive term. -/
 noncomputable def cosmoPotential (K_U R_star A R : ℝ) : ℝ :=
   (1 / 2) * K_U * (R - R_star) ^ 2 - A / R
 

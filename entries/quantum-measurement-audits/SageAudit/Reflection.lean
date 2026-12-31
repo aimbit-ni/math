@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.Records
 noncomputable section
 namespace SageAudit.Reflection
@@ -9,7 +10,7 @@ def reflect (Q U ρ : Sq n) := branch (flip Q U) 1 ρ
 def coherence (Q U ρ : Sq n) := (Q*U) * ρ * ((1-Q)*U).conjTranspose
 
 section RingFacts
-variable {R : Type} [Ring R]
+variable {R : Type*} [Ring R]
 lemma carry (A B U V : R) (h : U*V=1) :
     A*U*(V*B*U*1) = A*B*U := by grind (splits := 4) (ematch := 3)
 lemma plus_phase (P : R) (h : P*P=P) : P*(P-(1-P)) = P := by grind [_root_.mul_sub, IsIdempotentElem.mul_one_sub_self, _root_.mul_one, IsStarProjection.mul_one_sub_self, _root_.sub_self, IsAddUnit.zero_sub_add_cancel, _root_.add_mul, IsAddUnit.add_zero_sub_cancel, _root_.sub_mul, Mathlib.Tactic.Linarith.eq_of_eq_of_eq, IsIdempotentElem.eq, Mathlib.Tactic.Algebra.add_eq_zero, _root_.add_zero, Mathlib.Tactic.CancelDenoms.sub_subst, _root_.one_mul, IsIdempotentElem.one_sub_mul_self]

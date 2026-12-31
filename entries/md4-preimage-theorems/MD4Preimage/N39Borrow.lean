@@ -231,10 +231,7 @@ theorem carry_eq_beta_succ (U m beta : BitVec 32)
     (ih : BitVec.carry j (U ^^^ m ^^^ beta) m false = beta.getLsbD j) :
     BitVec.carry (j + 1) (U ^^^ m ^^^ beta) m false = beta.getLsbD (j + 1) := by
       (rw [BitVec.carry_succ]; have _hj := congrArg (fun (z : BitVec 32) => z.getLsbD (j + 1)) hfp; try dsimp only at _hj; rw [_hj, MD4Preimage.recStep_getLsbD_succ (~~~U &&& m) (~~~U ||| m) beta j (by omega)]; have _hdj : decide (j < 32) = true := decide_eq_true (by omega); simp only [BitVec.getLsbD_xor, BitVec.getLsbD_and, BitVec.getLsbD_or, BitVec.getLsbD_not, _hdj, Bool.true_and]; first | exact MD4Preimage.bool_atLeastTwo_sub_borrow _ _ _ | grind [MD4Preimage.bool_atLeastTwo_sub_borrow])
-      (
-        have fact2 : (recStep (~~~U &&& m) (~~~U ||| m) beta).getLsbD (j + 1) =   ((~~~U &&& m).getLsbD j || (~~~U ||| m).getLsbD j && beta.getLsbD j) := by (apply MD4Preimage.recStep_getLsbD_succ <;> assumption)
-        have fact3 : recStep (~~~U &&& m) (~~~U ||| m) beta = (~~~U &&& m) <<< 1 ||| (~~~U ||| m) <<< 1 &&& beta <<< 1 := by (apply MD4Preimage.shift1_recStep <;> first | assumption | (solve_by_elim (maxDepth := 3)) | linarith | positivity | omega | (norm_num; done) | fun_prop | (intros; positivity) | (norm_cast; exact le_top) | ((first | apply pow_pos | apply pow_le_one₀ | apply one_le_pow₀) <;> linarith) | skip)
-      )
+      have fact3 : recStep (~~~U &&& m) (~~~U ||| m) beta = (~~~U &&& m) <<< 1 ||| (~~~U ||| m) <<< 1 &&& beta <<< 1 := by apply MD4Preimage.shift1_recStep
       grind (splits := 4) (ematch := 3)
 
 theorem carry_eq_beta_of_fp (U m beta : BitVec 32)
@@ -350,7 +347,7 @@ theorem n39_param_surj_q15 (sys : N39Core) (Q15 Q13 : BitVec 32)
     (hV : MAJ Q15 sys.Y Q13 = sys.V) :
     Q15 = Q15_of sys (Q15 &&& F_free sys) (Q13 &&& F_br sys) := by
       subst hq
-      have fact1 : ksBorrow sys.U sys.V = ksShifted ((~~~sys.U &&& sys.V) <<< 1) ((~~~sys.U ||| sys.V) <<< 1) := by (apply MD4Preimage.ksBorrow_eq_ksShifted <;> first | assumption | (solve_by_elim (maxDepth := 3)) | linarith | positivity | omega | (norm_num; done) | fun_prop | (intros; positivity) | (norm_cast; exact le_top) | ((first | apply pow_pos | apply pow_le_one₀ | apply one_le_pow₀) <;> linarith) | skip)
+      have fact1 : ksBorrow sys.U sys.V = ksShifted ((~~~sys.U &&& sys.V) <<< 1) ((~~~sys.U ||| sys.V) <<< 1) := by apply MD4Preimage.ksBorrow_eq_ksShifted
       simp_all
       (cases sys; dsimp at *)
       rename_i U V Y c

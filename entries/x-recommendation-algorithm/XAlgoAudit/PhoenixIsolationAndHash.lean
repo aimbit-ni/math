@@ -71,10 +71,10 @@ theorem overlapping_intervals : visible 0 3 2 4 3 2 ∧ (3 : ℕ) ≠ 2 := by
   · intro h
     first | assumption | rfl | contradiction
 
-/-- Queries after the boundary share the same rotary position. -/
-def position (boundary index : ℕ) := if boundary ≤ index then boundary else index
+/-- Queries after the boundary share the same rotary rotaryPosition. -/
+def rotaryPosition (boundary index : ℕ) := if boundary ≤ index then boundary else index
 
-theorem shared_position : position (u+h) (u+h+i) = position (u+h) (u+h+j) := by fun_induction Nat.add u h <;> simp_all [XAlgoAudit.Phoenix.position]
+theorem shared_position : rotaryPosition (u+h) (u+h+i) = rotaryPosition (u+h) (u+h+j) := by fun_induction Nat.add u h <;> simp_all [XAlgoAudit.Phoenix.rotaryPosition]
 
 theorem changed_padding_policy (hp : h ≤ k) (hk : k < a) (hq : a ≤ q) (hb : q < b) :
     visible 0 a a b q k ∧ ¬ visible 0 h a b q k := by
@@ -100,6 +100,8 @@ theorem causal_swap_iff (x y : ℚ) : causalPair y x = (causalPair x y).swap ↔
 
 abbrev Token (d : ℕ) := Fin d → ℝ
 
+/-- Root-mean-square normalization with gain `g`. If the root is zero, the result is `0` by Mathlib's convention; this cannot happen
+for `eps > 0`. -/
 def rms {d : ℕ} (g : Token d) (eps : ℝ) (x : Token d) : Token d :=
   fun i => g i * x i / Real.sqrt (eps + (∑ j, (x j)^2) / d)
 
@@ -133,7 +135,7 @@ def network (z : Fin n → Token d) : List (Block d r) → Token d → Token d
   | [] => id
   | l :: ls => fun x => network (fun j => attend l z (z j)) ls (attend l (row z x) x)
 
-def score (ls : List (Block d r)) (readout : Token d → ℝ)
+def transformerScore (ls : List (Block d r)) (readout : Token d → ℝ)
     (z : Fin n → Token d) (xs : Fin c → Token d) (i : Fin c) :=
   readout (network z ls (xs i))
 
@@ -141,22 +143,22 @@ variable (ls : List (Block d r)) (out : Token d → ℝ) (z : Fin n → Token d)
   (xs : Fin c → Token d)
 
 theorem reindex_batch (f : Fin m → Fin c) :
-    score ls out z (xs ∘ f) = score ls out z xs ∘ f := by
+    transformerScore ls out z (xs ∘ f) = transformerScore ls out z xs ∘ f := by
       funext x
       rfl
 
 theorem candidate_permutation (π : Equiv.Perm (Fin c)) (idx : Fin c) :
-    score ls out z (fun j => xs (π j)) idx = score ls out z xs (π idx) := by rfl
+    transformerScore ls out z (fun j => xs (π j)) idx = transformerScore ls out z xs (π idx) := by rfl
 
 theorem singleton_invariance (idx : Fin c) :
-    score ls out z (fun _ : Fin 1 => xs idx) 0 = score ls out z xs idx := by rfl
+    transformerScore ls out z (fun _ : Fin 1 => xs idx) 0 = transformerScore ls out z xs idx := by rfl
 
 theorem batch_replacement (ys : Fin m → Token d) (p : Fin c) (t : Fin m)
-    (same : xs p = ys t) : score ls out z xs p = score ls out z ys t := by simp_all [score]
+    (same : xs p = ys t) : transformerScore ls out z xs p = transformerScore ls out z ys t := by simp_all [transformerScore]
 
 theorem batch_step (l : Block d r) :
-    score (l :: ls) out z xs =
-    score ls out (fun j => attend l z (z j)) (fun p => attend l (row z (xs p)) (xs p)) := by
+    transformerScore (l :: ls) out z xs =
+    transformerScore ls out (fun j => attend l z (z j)) (fun p => attend l (row z (xs p)) (xs p)) := by
       funext x
       rfl
 
@@ -256,17 +258,18 @@ theorem cancellation (table : Fin m → Token d) (t : Fin m) (w : Fin k → ℝ)
     (hw : ∑ s, w s = 0) (coord : Fin d) :
     lookup table w (fun _ => t) coord = 0 := by simp_all [lookup, ← Finset.sum_mul]
 
-/-- Uniform independent signature against a fixed signature. -/
+/-- Uniform independent signature against a fixed signature. The number of signatures is never zero, because `s` is one of them. -/
 def collision (s : Signature k m) : ℚ :=
   (∑ t : Signature k m, if t = s then (1 : ℚ) else 0) / Fintype.card (Signature k m)
 
-theorem collision_probability (s : Signature k m) : collision s = 1 / (m : ℚ)^k := by simp (disch := first | assumption | fun_prop | positivity | solve_by_elim (maxDepth := 3)) [XAlgoAudit.Phoenix.collision]
+theorem collision_probability (s : Signature k m) : collision s = 1 / (m : ℚ)^k := by simp [XAlgoAudit.Phoenix.collision]
 
 theorem two_hash_bias : collision (fun _ : Fin 2 => (0 : Fin 4)) = 1/16 := by
   rw [XAlgoAudit.Phoenix.collision_probability fun x => 0]
   rfl
 
-/-- Inner product with a fixed one-hot key, one independent table per slot. -/
+/-- Inner product with a fixed one-hot key, one independent table per slot. For `m = 0` there are signatures only if `k = 0`, and
+then the sum is empty. -/
 def meanOverlap (s : Signature k m) (w : Fin k → ℚ) :=
   ∑ t : Fin k, w t ^ 2 * ((∑ b : Fin m, if b = s t then (1 : ℚ) else 0) / m)
 
@@ -278,13 +281,14 @@ theorem shared_table_cross_terms (a b : ℝ) :
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
+/-- Cosine similarity of two towers. It is `0` if `x = 0` or `y = 0`, since Mathlib sets `0 / 0 = 0`. -/
 def retrieve (x y : E) := ⟪x, y⟫ / (‖x‖ * ‖y‖)
 
 theorem cosine_bound (x y : E) : |retrieve x y| ≤ 1 := by apply _root_.abs_real_inner_div_norm_mul_norm_le_one
 
 theorem tower_swap (x y : E) : retrieve x y = retrieve y x := by simp_all [retrieve, real_inner_comm, mul_comm]
 
-theorem zero_tower (x : E) : retrieve x 0 = 0 := by simp (disch := first | assumption | fun_prop | positivity | solve_by_elim (maxDepth := 3)) [XAlgoAudit.Phoenix.retrieve]
+theorem zero_tower (x : E) : retrieve x 0 = 0 := by simp [XAlgoAudit.Phoenix.retrieve]
 
 theorem identical_tower (x : E) (hx : x ≠ 0) : retrieve x x = 1 := by simp_all [retrieve, pow_two]
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic
@@ -27,7 +28,7 @@ def recoverable {α : Type} (f : Sq n → α) :=
 attribute [local simp] Fin.sum_univ_two Fin.forall_fin_two Matrix.mul_apply Matrix.one_apply
 lemma weight_nonneg (Q U ρ : Sq n) (hp : ρ.PosSemidef) : 0 ≤ weight Q U ρ :=
   (Complex.nonneg_iff.mp (hp.mul_mul_conjTranspose_same (Q * U)).trace_nonneg).1
-lemma rank_count {ι : Type} [Fintype ι] [DecidableEq ι] (z : ι → ℝ) :
+lemma rank_count {ι : Type*} [Fintype ι] [DecidableEq ι] (z : ι → ℝ) :
     (Matrix.diagonal z).rank = ∑ i, if z i ≠ 0 then 1 else 0 :=
   (Matrix.rank_diagonal z).trans ((Fintype.card_subtype _).trans (Finset.card_filter _ _))
 lemma sum_append (w : Fin m → ℝ) (p : ℝ) :
@@ -136,7 +137,7 @@ lemma loss {α : Type} (f : Sq n → α) (a b : Sq n) (ha : density a) (hb : den
 lemma blocks_trace (A B : Sq n) : (Matrix.fromBlocks A (0 : Sq n) (0 : Sq n) B).trace =
     A.trace + B.trace := by norm_num
 section Algebra
-variable {A : Type} [Ring A]
+variable {A : Type*} [Ring A]
 lemma compl_sq (p : A) (h : p*p=p) : (1-p)*(1-p)=1-p :=
   IsIdempotentElem.one_sub (a := p) h
 lemma block_product (x p u : A) (h : p*p=p) : x*p*(p*u) = x*p*u := by grind (splits := 4) (ematch := 3)
@@ -198,19 +199,19 @@ variable {n m : ℕ}
 def stored (A : Fin m → Sq n) (Q U ρ : Sq n) : Option (Fin m) → Sq n
   | none => branch Q U ρ
   | some i => A i
-def joint {ι : Type} [DecidableEq ι] (A : ι → Sq n) :
+def joint {ι : Type*} [DecidableEq ι] (A : ι → Sq n) :
     Matrix (ι × Fin n) (ι × Fin n) ℂ :=
   Matrix.of fun x y => if x.1 = y.1 then A x.1 x.2 y.2 else 0
-def readMemory {ι : Type} (D : Matrix (ι × Fin n) (ι × Fin n) ℂ) : Matrix ι ι ℝ :=
+def readMemory {ι : Type*} (D : Matrix (ι × Fin n) (ι × Fin n) ℂ) : Matrix ι ι ℝ :=
   Matrix.of fun i j => (∑ x : Fin n, D (i,x) (j,x)).re
 
-def weights {ι : Type} (A : ι → Sq n) := fun i => (A i).trace.re
+def weights {ι : Type*} (A : ι → Sq n) := fun i => (A i).trace.re
 attribute [local simp] readMemory joint weights Matrix.diagonal_apply Matrix.trace
-lemma read_diag {ι : Type} [DecidableEq ι] (A : ι → Sq n) (i : ι) :
+lemma read_diag {ι : Type*} [DecidableEq ι] (A : ι → Sq n) (i : ι) :
     readMemory (joint A) i i = (Matrix.diagonal (weights A)) i i := by norm_num
-lemma read_cross {ι : Type} [DecidableEq ι] (A : ι → Sq n) (i j : ι) (h : i ≠ j) :
+lemma read_cross {ι : Type*} [DecidableEq ι] (A : ι → Sq n) (i j : ι) (h : i ≠ j) :
     readMemory (joint A) i j = (Matrix.diagonal (weights A)) i j := by norm_num [*]
-lemma reduced {ι : Type} [DecidableEq ι] (A : ι → Sq n) :
+lemma reduced {ι : Type*} [DecidableEq ι] (A : ι → Sq n) :
     readMemory (joint A) = Matrix.diagonal (weights A) :=
   Matrix.ext (fun i j => (eq_or_ne i j).elim (fun h => h ▸ read_diag A i) (read_cross A i j))
 lemma on_none (A : Fin m → Sq n) (Q U ρ : Sq n) :

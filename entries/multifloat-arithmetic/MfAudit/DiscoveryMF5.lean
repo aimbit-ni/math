@@ -1,10 +1,11 @@
+-- SPDX-License-Identifier: MIT
 import MfAudit.Basic
 
 /-! Five-bit Profile U, integer reciprocal division, and the two-plane CUDA cost model. -/
 namespace MfAudit.MF5
 
-def magic (s μ : ℕ) := (2^s + μ - 1) / μ
-def approxQ (s μ a : ℕ) := a * magic s μ / 2^s
+def shiftMagic (s μ : ℕ) := (2^s + μ - 1) / μ
+def approxQ (s μ a : ℕ) := a * shiftMagic s μ / 2^s
 
 theorem bad25 : 2097143 < 2^21 ∧ approxQ 25 21 2097143 = 99864 ∧
     2097143 / 21 = (99863 : ℕ) := by
@@ -22,27 +23,27 @@ theorem floorLo (a d : ℕ) : a / d * d ≤ a := by apply Nat.div_mul_le_self
 
 theorem floorHi (a d : ℕ) (hd : 0 < d) : a < a / d * d + d := by exact Nat.lt_div_mul_add ‹_›
 
-theorem ceilingUpper (μ : ℕ) : magic 26 μ * μ ≤ 2^26 + μ - 1 := by apply Nat.div_mul_le_self
+theorem ceilingUpper (μ : ℕ) : shiftMagic 26 μ * μ ≤ 2^26 + μ - 1 := by apply Nat.div_mul_le_self
 
 theorem ceilingLower (μ : ℕ) (h : 0 < μ) :
-    2^26 + μ - 1 < magic 26 μ * μ + μ := by exact Nat.lt_div_mul_add ‹_›
+    2^26 + μ - 1 < shiftMagic 26 μ * μ + μ := by exact Nat.lt_div_mul_add ‹_›
 
-theorem ceilHi (μ : ℕ) : magic 26 μ * μ ≤ 67108864 + μ - 1 := by apply MfAudit.MF5.ceilingUpper
+theorem ceilHi (μ : ℕ) : shiftMagic 26 μ * μ ≤ 67108864 + μ - 1 := by apply MfAudit.MF5.ceilingUpper
 
 theorem ceilLo (μ : ℕ) (h : 0 < μ) :
-    67108864 + μ - 1 < magic 26 μ * μ + μ := by exact MfAudit.MF5.ceilingLower ‹_› ‹_›
+    67108864 + μ - 1 < shiftMagic 26 μ * μ + μ := by exact MfAudit.MF5.ceilingLower ‹_› ‹_›
 
 theorem recoverLower (g d : ℕ) (h : 67108864 + d - 1 < g*d+d) :
     67108864 ≤ g*d := by omega
 
-theorem magicLo (μ : ℕ) (h : 0 < μ) : 67108864 ≤ magic 26 μ * μ := by exact MfAudit.MF5.recoverLower (MfAudit.MF5.magic 26 μ) μ (MfAudit.MF5.ceilLo μ h)
+theorem magicLo (μ : ℕ) (h : 0 < μ) : 67108864 ≤ shiftMagic 26 μ * μ := by exact MfAudit.MF5.recoverLower (MfAudit.MF5.shiftMagic 26 μ) μ (MfAudit.MF5.ceilLo μ h)
 
-theorem magicHi (μ : ℕ) : magic 26 μ * μ < 67108864 + μ := by
-  have fact2 : magic 26 μ * μ ≤ 2 ^ 26 + μ - 1 := by (apply MfAudit.MF5.ceilingUpper <;> first | assumption | (solve_by_elim (maxDepth := 3)) | linarith | positivity | omega | (norm_num; done) | fun_prop | (intros; positivity) | (norm_cast; exact le_top) | ((first | apply pow_pos | apply pow_le_one₀ | apply one_le_pow₀) <;> linarith) | skip)
+theorem magicHi (μ : ℕ) : shiftMagic 26 μ * μ < 67108864 + μ := by
+  have fact2 : shiftMagic 26 μ * μ ≤ 2 ^ 26 + μ - 1 := by apply MfAudit.MF5.ceilingUpper
   omega
 
 theorem reciprocalBounds (μ : ℕ) (h : 0 < μ) :
-    67108864 ≤ magic 26 μ * μ ∧ magic 26 μ * μ < 67108864 + μ := by
+    67108864 ≤ shiftMagic 26 μ * μ ∧ shiftMagic 26 μ * μ < 67108864 + μ := by
       refine ⟨?_, ?_⟩
       · exact MfAudit.MF5.magicLo ‹_› ‹_›
       · apply MfAudit.MF5.magicHi
@@ -61,23 +62,23 @@ theorem cancelScaled (x q d : ℕ) (hd : 0 < d)
 theorem pos16 (μ : ℕ) (lo : 16 ≤ μ) : 0 < μ := by omega
 
 theorem productLo (a μ : ℕ) (lo : 16 ≤ μ) :
-    (a/μ)*67108864*μ ≤ a*magic 26 μ*μ := by exact MfAudit.MF5.lowerScaled a μ (a / μ) (MfAudit.MF5.magic 26 μ) (MfAudit.MF5.floorLo a μ) (MfAudit.MF5.magicLo μ (MfAudit.MF5.pos16 μ lo))
+    (a/μ)*67108864*μ ≤ a*shiftMagic 26 μ*μ := by exact MfAudit.MF5.lowerScaled a μ (a / μ) (MfAudit.MF5.shiftMagic 26 μ) (MfAudit.MF5.floorLo a μ) (MfAudit.MF5.magicLo μ (MfAudit.MF5.pos16 μ lo))
 
 theorem productHi (a μ : ℕ) (ha : a < 2097152) (lo : 16 ≤ μ) (hi : μ ≤ 31) :
-    a*magic 26 μ*μ < (a/μ+1)*67108864*μ := by exact MfAudit.MF5.upperScaled a μ (a / μ) (MfAudit.MF5.magic 26 μ) ha hi (MfAudit.MF5.floorHi a μ (MfAudit.MF5.pos16 μ lo)) (MfAudit.MF5.magicHi μ)
+    a*shiftMagic 26 μ*μ < (a/μ+1)*67108864*μ := by exact MfAudit.MF5.upperScaled a μ (a / μ) (MfAudit.MF5.shiftMagic 26 μ) ha hi (MfAudit.MF5.floorHi a μ (MfAudit.MF5.pos16 μ lo)) (MfAudit.MF5.magicHi μ)
 
 theorem exact26 (a μ : ℕ) (ha : a < 2097152) (lo : 16 ≤ μ) (hi : μ ≤ 31) :
     approxQ 26 μ a = a / μ := by
       simp [MfAudit.MF5.approxQ]
-      exact MfAudit.MF5.cancelScaled (a * MfAudit.MF5.magic 26 μ) (a / μ) μ (MfAudit.MF5.pos16 μ lo) (MfAudit.MF5.productLo a μ lo) (MfAudit.MF5.productHi a μ ha lo hi)
+      exact MfAudit.MF5.cancelScaled (a * MfAudit.MF5.shiftMagic 26 μ) (a / μ) μ (MfAudit.MF5.pos16 μ lo) (MfAudit.MF5.productLo a μ lo) (MfAudit.MF5.productHi a μ ha lo hi)
 
 theorem scaleCap (g d : ℕ) (lo : 16 ≤ d) (hu : g*d < 67108864 + d) :
     g ≤ 4194304 := by nlinarith
 
-theorem magicBound (μ : ℕ) (lo : 16 ≤ μ) : magic 26 μ ≤ 4194304 := by nlinarith [MfAudit.MF5.magicHi μ]
+theorem magicBound (μ : ℕ) (lo : 16 ≤ μ) : shiftMagic 26 μ ≤ 4194304 := by nlinarith [MfAudit.MF5.magicHi μ]
 
 theorem widths (a μ : ℕ) (ha : a < 2097152) (lo : 16 ≤ μ) :
-    magic 26 μ ≤ 4194304 ∧ a * magic 26 μ < 8796093022208 := by
+    shiftMagic 26 μ ≤ 4194304 ∧ a * shiftMagic 26 μ < 8796093022208 := by
       refine ⟨?_, ?_⟩
       · exact MfAudit.MF5.magicBound ‹_› ‹_›
       · nlinarith [MfAudit.MF5.magicBound μ lo]
@@ -119,10 +120,10 @@ theorem fused31 : 256 * 31 = 7936 ∧ 2 * 256 * 31 = 15872 ∧ 15872 < 32768 := 
     · omega
 
 def knee (r : ℕ) := 8 + r
-def node (r m : ℕ) := decodeU (knee r) m
-def peak (r : ℕ) := node r 15
+def gridNode (r m : ℕ) := decodeU (knee r) m
+def peak (r : ℕ) := gridNode r 15
 def factor (r m : ℕ) :=
-  if knee r ≤ m && node r m % 2 == 0 then node r m / 2 else node r m
+  if knee r ≤ m && gridNode r m % 2 == 0 then gridNode r m / 2 else gridNode r m
 def maxFactor (r : ℕ) := ((List.range 16).map (factor r)).foldl max 0
 def horizon (r : ℕ) := 2147483647 / (peak r * peak r)
 def profile (r : ℕ) := (knee r, peak r, maxFactor r, horizon r)
@@ -140,7 +141,7 @@ theorem profile2 : profile 2 = (10,20,10,5368709) := by rfl
 theorem profile4 : profile 4 = (12,18,11,6628035) := by rfl
 theorem profile8 : profile 8 = (16,15,15,9544371) := by rfl
 
-theorem oddTail : node 1 10 = 11 ∧ node 1 15 = 21 ∧ node 1 15 % 2 = 1 := by
+theorem oddTail : gridNode 1 10 = 11 ∧ gridNode 1 15 = 21 ∧ gridNode 1 15 % 2 = 1 := by
   refine ⟨?_, ?_⟩
   · rfl
   · refine ⟨?_, ?_⟩
@@ -200,8 +201,11 @@ theorem feasible : fits 8 = [1,2,4,8] ∧ fits 16 = [8] ∧ fits 32 = [] := by
     · rfl
 
 /- Adjacent gaps, in lattice units. The half-gap radius and cubic moment use unit peak. -/
-def gaps (r : ℕ) := (List.range 15).map fun i => node r (i+1) - node r i
+def gaps (r : ℕ) := (List.range 15).map fun i => gridNode r (i+1) - gridNode r i
+/-- Half of the largest gap, relative to the peak. The peak `gridNode r 15` is at least `15`, so the denominator is never zero. -/
 def radius (r : ℕ) : ℚ := ((gaps r).foldl max 0 : ℕ) / (2 * (peak r : ℚ))
+/-- Mean squared rounding error under a uniform density, relative to the peak. The denominator is never zero, because the peak is
+at least `15`. -/
 def mse (r : ℕ) : ℚ :=
   (((gaps r).map fun g => g^3).sum : ℕ) / (12 * (peak r : ℚ)^3)
 
@@ -256,15 +260,15 @@ theorem mantissaSteps : ((List.range 8).map (fun i : ℕ => (1 : ℚ) / (8 + (i 
       · ((try simp only [*]); decide +kernel)
       · ((try simp only [*]); decide +kernel)
 
-theorem uniformCodes : (List.range 16).map (node 8) = List.range 16 := by rfl
+theorem uniformCodes : (List.range 16).map (gridNode 8) = List.range 16 := by rfl
 
 theorem factorExact : decide (∀ r : Fin 9, ∀ m : Fin 16,
-    node r.val m.val = factor r.val m.val ∨ node r.val m.val = 2 * factor r.val m.val) = true := by rfl
+    gridNode r.val m.val = factor r.val m.val ∨ gridNode r.val m.val = 2 * factor r.val m.val) = true := by rfl
 
 /-- The uniform winner, with the unscaled unit interpolated between MF4 and MF6. -/
 def winner : MfParams := ⟨5,2,8,knee 8,peak 8,2⟩
 def signedCode (c : ℕ) : ℤ :=
-  if c < 16 then (node 8 (c%16) : ℤ) else -(node 8 (c%16) : ℤ)
+  if c < 16 then (gridNode 8 (c%16) : ℤ) else -(gridNode 8 (c%16) : ℤ)
 def weighted (T c : ℕ) : ℤ := T * signedCode c
 
 theorem distinctValues : ((List.range 32).map signedCode).eraseDups.length = 31 := by first | assumption | rfl | contradiction

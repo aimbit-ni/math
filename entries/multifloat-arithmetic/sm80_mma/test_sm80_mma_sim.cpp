@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #include "ptx_sim.hpp"
 // Keep the upstream oracle (including its original mf16.hpp) independent
 // from the patched host/device code under test.

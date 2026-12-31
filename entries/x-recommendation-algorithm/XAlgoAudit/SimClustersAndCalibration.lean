@@ -123,6 +123,7 @@ theorem pruneStability (x : Vec Ω) (s : Finset Ω) (hx : x ≠ 0) (hs : keep s 
       rw [le_div_iff₀ (norm_pos_iff.mpr hx), mul_comm]
       exact normalStability x _ hs
 
+/-- Cosine score from a dot product and two norms. It is `0` if one of the norms is `0`, by Mathlib's convention. -/
 def observed (dot sourceNorm hitNorm : ℝ) := dot / sourceNorm / hitNorm
 
 theorem annInflation : observed 3 1 3 = 1 ∧ observed 3 1 5 = 3/5 := by
@@ -171,10 +172,8 @@ theorem pooledTie : inBin 0 1 (1/4) ∧ inBin 0 1 (3/4) ∧
 
 theorem binDisjoint (a b c x : ℝ) (h : inBin a b x) : ¬inBin b c x := by
   intro h1
-  (
-    have h_2 := h.right
-    have h1_3 := h1.left
-  )
+  have h_2 := h.right
+  have h1_3 := h1.left
   linarith
 
 theorem selfInclusion (l r x : ℝ) (hl : l < x) (hr : x < r) : inBin l r x := by simp [inBin] at *; grind
@@ -192,7 +191,8 @@ theorem rateRange (p n u : ℝ) (hp : 0 ≤ p) (h : p ≤ n) (hu : 0 ≤ u) (hv 
 
 theorem unpooledDecrease : ratio 2 2 (1/2) > ratio 0 2 1 := by norm_num [ratio]
 
-/-- One clipped interpolation segment between successive fitted isotonic knots. -/
+/-- One clipped interpolation segment between successive fitted isotonic knots. For `l = r` the weight is `0` by Mathlib's
+convention. -/
 def weight (l r x : ℝ) := min 1 (max 0 ((x-l)/(r-l)))
 def segment (l r a b x : ℝ) := a + weight l r x * (b-a)
 

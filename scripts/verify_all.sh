@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory(prefix="math-verify-") as tmp:
                 sys.exit(res.returncode)
         lean_cmd = [lake_bin, "env", "lean", "-DElab.async=false", "-E", "hasSorry"]
     else:
-        env["LEAN_PATH"] = f"{out_dir}:{lean_base}"
+        env["LEAN_PATH"] = os.pathsep.join([str(out_dir), str(lean_base)])
         built = set()
 
         def compile_mod(src_dir: Path, rel: str, stack: tuple[str, ...] = ()):
@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory(prefix="math-verify-") as tmp:
                 return
             if rel in stack:
                 sys.exit(f"Import cycle at {src_dir}/{rel}")
-            dep_env = env | {"LEAN_SRC_PATH": f"{src_dir}:{lean_base}"}
+            dep_env = env | {"LEAN_SRC_PATH": os.pathsep.join([str(src_dir), str(lean_base)])}
             deps = subprocess.check_output(
                 [lean_bin, "--src-deps", str(src_dir / rel)], env=dep_env, text=True
             ).splitlines()

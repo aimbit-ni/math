@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #include "bsmf_sm80_mma.cuh"
 namespace bsmf::sm80 {
 #define INSTANTIATE(W,B) template void run_gemm<W,B,Args>(const Args&,size_t,cudaStream_t)

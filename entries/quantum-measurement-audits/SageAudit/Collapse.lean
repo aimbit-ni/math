@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.MembraneGeometry
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Tactic
@@ -12,7 +13,10 @@ structure Frame where
   lo : ℝ
   hi : ℝ
 
+/-- Elastic force plus the attractive load `b.load / r ^ 2`. Physically `r > 0`; at `r = 0` the load term is `0` by
+Mathlib's convention. -/
 def force (b : Frame) (r : ℝ) := b.stiffness * (r - b.rest) + b.load / r^2
+/-- Load margin relative to `b.hi ^ 2`. For `b.hi = 0` Mathlib sets the quotient to `0`. -/
 def margin (b : Frame) := (b.load - b.stiffness * ((4/27) * b.rest^3)) / b.hi^2
 
 lemma gap_positive (K A B : ℝ) (hk : 0 < K) (h : B < A/K) : 0 < A-K*B := by ((have := (lt_div_iff₀ (by assumption)).mp h); linarith)

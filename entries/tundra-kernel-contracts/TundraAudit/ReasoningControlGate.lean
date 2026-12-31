@@ -246,7 +246,7 @@ theorem exit_closes (d : Dialect) (s : State) :
 
 end ExitProofs
 
-/- Saturating linear ramp. Nat subtraction clamps the numerator at zero. -/
+/-- Saturating linear ramp `min 1 (dt / width)`. For `width = 0` it is `0` by Mathlib's convention. -/
 def linearRamp (dt width : ℕ) : ℚ := min 1 ((dt : ℚ) / width)
 
 def ramp (t start width : ℕ) : ℚ :=

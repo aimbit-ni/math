@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.Basic
 import SageAudit.GlobalReversibility
 import SageAudit.MembraneGeometry

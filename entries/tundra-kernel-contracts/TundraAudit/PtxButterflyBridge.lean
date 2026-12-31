@@ -115,13 +115,13 @@ theorem normalize_pair (op : α → α → α) (hc : ∀ x y, op x y = op y x)
         aesop (add safe TundraAudit.PtxBridge.orient)
 
 abbrev Registers := ℕ → ℕ → Expr
-def high (l o : ℕ) := decide (l &&& o ≠ 0)
-def keep (h l o j : ℕ) := if high l o then j + h else j
-def send (h l o j : ℕ) := if high l o then j else j + h
+def highBit (l o : ℕ) := decide (l &&& o ≠ 0)
+def keep (h l o j : ℕ) := if highBit l o then j + h else j
+def send (h l o j : ℕ) := if highBit l o then j else j + h
 
 -- h=0 is tplain. Otherwise h is the number of retained registers.
 def exchange (h o : ℕ) (v : Registers) (l j : ℕ) : Expr :=
-  orient Expr.fork (high l o) (v l (keep h l o j))
+  orient Expr.fork (highBit l o) (v l (keep h l o j))
     (v (l ^^^ o) (send h (l ^^^ o) o j))
 
 def packed (p : ℕ) : Registers :=
@@ -201,16 +201,16 @@ theorem uniform_barrier (cols tile t p : ℕ) (tid : Fin 256) :
 def fold8 (op : α → α → α) (r : ℕ → α) :=
   op (op (op (op (op (op (op (r 0) (r 1)) (r 2)) (r 3)) (r 4)) (r 5)) (r 6)) (r 7)
 
-def serial (op : α → α → α) (z : α) (r : ℕ → α) :=
+def serialFold (op : α → α → α) (z : α) (r : ℕ → α) :=
   op (op (op (op (op (op (op (op z (r 0)) (r 1)) (r 2)) (r 3)) (r 4)) (r 5)) (r 6)) (r 7)
 
 theorem left_zero (op : α → α → α) (z : α) (hc : ∀ x y, op x y = op y x)
     (hz : ∀ x, op x z = x) (x : α) : op z x = x := by grind (splits := 4) (ematch := 3)
 
 theorem serial_order (op : α → α → α) (z : α) (hc : ∀ x y, op x y = op y x)
-    (hz : ∀ x, op x z = x) (r : ℕ → α) : serial op z r = fold8 op r := by
-      rw [TundraAudit.PtxBridge.serial]
-      aesop (add safe TundraAudit.PtxBridge.serial)
+    (hz : ∀ x, op x z = x) (r : ℕ → α) : serialFold op z r = fold8 op r := by
+      rw [TundraAudit.PtxBridge.serialFold]
+      aesop (add safe TundraAudit.PtxBridge.serialFold)
 
 abbrev Batch (α : Type) := ℕ → Row α
 def red (op : α → α → α) (z : α) (ct : Fin 9) (k : Fin 8) (v : Batch α) :=
@@ -232,7 +232,7 @@ def lanes (f : Contract α) (z : α) (cols tile w : ℕ) (r : Row α) (l : ℕ) 
 @[simp]
 def window (op : α → α → α) (f : Contract α) (z : α) (cols tile : ℕ)
     (ct : Fin 9) (k : Fin 8) (b : Batch α) :=
-  serial op z (fun w => red op z ct k (fun j => lanes f z cols tile w (b j)))
+  serialFold op z (fun w => red op z ct k (fun j => lanes f z cols tile w (b j)))
 
 @[simp]
 def rowOrder (op : α → α → α) (f : Contract α) (z : α) (cols tile : ℕ) (r : Row α) :=
@@ -294,7 +294,7 @@ theorem tail_cta_batch_invariance (op : α → α → α) (z : α)
         · apply TundraAudit.PtxBridge.batch_invariance <;> assumption
 
 -- A single packed exchange uses the exact local keep register and the
--- partner's send register, even when the local lane has the high bit.
+-- partner's send register, even when the local lane has the highBit bit.
 
 theorem exchange_eval (op : α → α → α) (hc : ∀ x y, op x y = op y x)
     (v : ℕ → ℕ → α) (h o : ℕ) (r : Registers) (l j : ℕ) :
@@ -314,7 +314,7 @@ theorem prefix_mask_inactive_read : InactiveRead := by simpa using TundraAudit.P
 -- The normalizing swap cannot mask a wrong XOR index or a wrong slot.
 abbrev Pairing := ∀ l : Lane, ∀ i : Fin 5,
   let o := offset i
-  high (l.val ^^^ o) o = !high l.val o
+  highBit (l.val ^^^ o) o = !highBit l.val o
 
 theorem pairing_check : decide Pairing = true := by rfl
 

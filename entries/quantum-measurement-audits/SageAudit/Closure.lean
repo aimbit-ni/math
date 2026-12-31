@@ -1,6 +1,8 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.Twins
 noncomputable section
 namespace SageAudit.Twins
+open SageAudit.Exclusion (Q Pair Op)
 
 def flipBit (i : Q) : Q := if i = 0 then 1 else 0
 def flipped (x : Quad) : Quad :=

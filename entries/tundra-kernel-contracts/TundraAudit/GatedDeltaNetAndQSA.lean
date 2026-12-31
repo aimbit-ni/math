@@ -29,6 +29,8 @@ noncomputable section
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
+/-- The key `y`, scaled by `1 / √(‖y‖ ^ 2 + ε)`. If the root is zero, the result is `0` by Mathlib's convention; this cannot happen
+for `ε > 0`. -/
 def convKey (ε : ℝ) (y : H) := (1 / Real.sqrt (‖y‖ ^ 2 + ε)) • y
 
 theorem convKey_energy (y : H) (ε : ℝ) (hε : 0 < ε) :

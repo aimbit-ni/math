@@ -1,11 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Notation
-import Mathlib.LinearAlgebra.Matrix.Trace
-import Mathlib.Tactic
+import PlatonicRep.Basic
 
 /-!
 # Kernel alignment, global `O(d)` identifiability and linear CKA
@@ -20,44 +14,7 @@ open Matrix
 
 namespace PlatonicRep.KernelIsometry
 
-/-- A representation of the inputs `α` by `d` real features. -/
-abbrev Rep (α : Type*) (d : ℕ) := α → (Fin d → ℝ)
-
-/-- Inner-product kernel induced by a representation. -/
-def repKernel {α : Type*} {d : ℕ} (f : Rep α d) (x y : α) : ℝ := f x ⬝ᵥ f y
-
-/-- Squared Euclidean distance induced by a representation. -/
-def repDistSq {α : Type*} {d : ℕ} (f : Rep α d) (x y : α) : ℝ :=
-  (f x - f y) ⬝ᵥ (f x - f y)
-
-/-- Two-sided orthogonality of a real square matrix. -/
-def IsOrthogonal {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) : Prop :=
-  Qᵀ * Q = 1 ∧ Q * Qᵀ = 1
-
-/-- The matrix whose rows are the features of `n` sample points. -/
-def featureMatrix {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
-    Matrix (Fin n) (Fin d) ℝ := Matrix.of fun i => f (pts i)
-
-/-- Empirical Gram matrix. -/
-def gramMatrix {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
-    Matrix (Fin n) (Fin n) ℝ := Matrix.of fun i j => repKernel f (pts i) (pts j)
-
-/-- Double centering `K ↦ H K H` with `H = 1 - (1/n) 11ᵀ`, written entrywise.
-
-Boundary case `n = 0`: the matrix over `Fin 0` has no entries, and `(∑ l, K i l) / n = 0` by
-Mathlib's convention for division by zero, so the definition is vacuous there. The CKA theorems
-that need a nondegenerate sample assume `0 < n` or a positive Frobenius norm. -/
-noncomputable def centerMatrix {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) : Matrix (Fin n) (Fin n) ℝ :=
-  Matrix.of fun i j =>
-    K i j - (∑ l, K i l) / n - (∑ k, K k j) / n + (∑ k, ∑ l, K k l) / (n : ℝ) ^ 2
-
-/-- Frobenius inner product. -/
-def frobInner {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) : ℝ := ∑ i, ∑ j, K i j * L i j
-
-/-- Linear centered kernel alignment. It is `0` by convention if a centered matrix vanishes. -/
-noncomputable def cka {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) : ℝ :=
-  frobInner (centerMatrix K) (centerMatrix L) /
-    √(frobInner (centerMatrix K) (centerMatrix K) * frobInner (centerMatrix L) (centerMatrix L))
+export PlatonicRep (Rep repKernel repDistSq IsOrthogonal featureMatrix gramMatrix centerMatrix frobInner cka gramMatrixFin)
 
 /-- Features minus their empirical mean. -/
 noncomputable def centeredFeatures {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
@@ -68,13 +25,11 @@ noncomputable def centeredFeatures {α : Type*} {n d : ℕ} (f : Rep α d) (pts 
 
 private lemma mat_ext {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℝ) (h : ∀ i j, A i j = B i j) : A = B := by exact ext h
 
-private lemma vec_ext {n : ℕ} (u v : Fin n → ℝ) (h : ∀ i, u i = v i) : u = v := by exact funext h
-
 private lemma vec_app {n : ℕ} (u v : Fin n → ℝ) (h : u = v) (i : Fin n) : u i = v i := by exact congrFun ‹_› ‹_›
 
 private lemma cast_ne {n : ℕ} (hn : 0 < n) : (n : ℝ) ≠ 0 := by
   intro h
-  aesop (add safe Nat.cast_ne_zero)
+  simp_all
 
 private lemma mulVec_dotProduct_mulVec {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1)
     (u v : Fin d → ℝ) : (Q *ᵥ u) ⬝ᵥ (Q *ᵥ v) = u ⬝ᵥ v := by simp_all [dotProduct_mulVec, vecMul_mulVec]
@@ -86,13 +41,13 @@ theorem repKernel_orthogonal_invariant {α : Type*} {d : ℕ} (f : Rep α d)
 
 private lemma aux_diff {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) (b u v : Fin d → ℝ) :
     Q *ᵥ u + b - (Q *ᵥ v + b) = Q *ᵥ (u - v) := by
-      simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+      simp only [mulVec_sub]
       module
 
 private lemma aux_rd {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1) (w z : Fin d → ℝ) (e : w = Q *ᵥ z) :
     w ⬝ᵥ w = z ⬝ᵥ z := by
       subst e
-      apply mulVec_dotProduct_mulVec <;> assumption
+      apply mulVec_dotProduct_mulVec; assumption
 
 private lemma aux_rigid_dot {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1) (b u v : Fin d → ℝ) :
     (Q *ᵥ u + b - (Q *ᵥ v + b)) ⬝ᵥ (Q *ᵥ u + b - (Q *ᵥ v + b)) = (u - v) ⬝ᵥ (u - v) := by exact aux_rd Q hQ _ _ (aux_diff Q b u v)
@@ -115,35 +70,15 @@ private lemma aux_bias_col {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (u v : Fin
       linear_combination key_sum - key
 
 private lemma aux_bias_total {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (u v : Fin n → ℝ) :
-    ∑ k, ∑ l, (K k l + u k + v l) = ∑ k, ∑ l, K k l + n * ∑ k, u k + n * ∑ l, v l := by simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, _root_.nsmul_eq_mul, Finset.sum_div, Finset.mul_sum, PlatonicRep.KernelIsometry.centerMatrix]
-
-private lemma aux_bias_algebra (m k u v R C T U V : ℝ) (hm : m ≠ 0) :
-    k + u + v - (R + m * u + V) / m - (C + U + m * v) / m + (T + m * U + m * V) / m ^ 2 =
-      k - R / m - C / m + T / m ^ 2 := by field_simp <;> ring
-
-private lemma aux_bg0 (x a b c a1 b1 c1 : ℝ) (h1 : a1 = a) (h2 : b1 = b) (h3 : c1 = c) : x - a1 - b1 + c1 = x - a - b + c := by exact by linarith
-
-private lemma aux_dv (a b m : ℝ) (h : a = b) : a / m = b / m := by linear_combination m⁻¹ * h
-
-private lemma aux_bg (x m q R C T R1 C1 T1 : ℝ) (hR : R1 = R) (hC : C1 = C) (hT : T1 = T) :
-    x - R1 / m - C1 / m + T1 / q = x - R / m - C / m + T / q := by exact Eq.trans (Eq.trans (congrArg (fun x => x + T1 / q) (congrArg (fun x => x - C1 / m) (congrArg (fun x_1 => x - x_1) (Eq.symm (congrArg (fun x => x / m) (Eq.symm hR)))))) (congrArg (fun x => x + T1 / q) (congrArg (fun x_1 => x - R / m - x_1) (Eq.symm (congrArg (fun x => x / m) (Eq.symm hC)))))) (congrArg (fun x_1 => x - R / m - C / m + x_1) (congrArg (fun x => x / q) hT))
-
-private lemma aux_bias_g2 (x m q Ra Ca Ta R1 C1 T1 z : ℝ) (hR : R1 = Ra) (hC : C1 = Ca) (hT : T1 = Ta)
-    (e : x - Ra / m - Ca / m + Ta / q = z) : x - R1 / m - C1 / m + T1 / q = z := by exact Eq.trans (aux_bg x m q Ra Ca Ta R1 C1 T1 hR hC hT) e
-
-private lemma aux_bias_glue (m k u v R C T U V R1 C1 T1 : ℝ) (hm : m ≠ 0) (hR : R1 = R + m * u + V)
-    (hC : C1 = C + U + m * v) (hT : T1 = T + m * U + m * V) :
-    k + u + v - R1 / m - C1 / m + T1 / m ^ 2 = k - R / m - C / m + T / m ^ 2 := by exact aux_bias_g2 _ m _ _ _ _ R1 C1 T1 _ hR hC hT (aux_bias_algebra m k u v R C T U V hm)
+    ∑ k, ∑ l, (K k l + u k + v l) = ∑ k, ∑ l, K k l + n * ∑ k, u k + n * ∑ l, v l := by simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, _root_.nsmul_eq_mul, Finset.mul_sum]
 
 private lemma aux_bias_alg (m k u v R C T U V : ℝ) (hm : m ≠ 0) :
     k + u + v - (R + m * u + V) / m - (C + U + m * v) / m + (T + m * U + m * V) / m ^ 2 =
-      k - R / m - C / m + T / m ^ 2 := by field_simp <;> ring
+      k - R / m - C / m + T / m ^ 2 := by field_simp; ring
 
 private lemma aux_bias_rc {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (u v : Fin n → ℝ) (i j : Fin n) (x t : ℝ) :
     x - (∑ l, (K i l + u i + v l)) / n - (∑ k, (K k j + u k + v j)) / n + t =
       x - (∑ l, K i l + n * u i + ∑ l, v l) / n - (∑ k, K k j + ∑ k, u k + n * v j) / n + t := by simp only [aux_bias_row, aux_bias_col]
-
-private lemma aux_tt0 (x a b q : ℝ) (h : a = b) : x + a / q = x + b / q := by linear_combination q⁻¹ * h
 
 private lemma aux_bias_tt {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (u v : Fin n → ℝ) (x : ℝ) :
     x + (∑ k, ∑ l, (K k l + u k + v l)) / (n : ℝ) ^ 2 =
@@ -172,13 +107,10 @@ theorem centerMatrix_add_bias {n : ℕ} (hn : 0 < n) (K : Matrix (Fin n) (Fin n)
 
 private lemma aux_dot_add {d : ℕ} (p q b : Fin d → ℝ) :
     (p + b) ⬝ᵥ (q + b) = p ⬝ᵥ q + p ⬝ᵥ b + (b ⬝ᵥ q + b ⬝ᵥ b) := by
-      simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+      simp only [dotProduct_add, add_dotProduct]
       module
 
 private lemma aux_add_glue (A p q r t : ℝ) (h : A = p + q + r) (e : p = t) : A = t + q + r := by exact by linarith
-
-private lemma aux_rigid_expand {d : ℕ} (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1) (b u v : Fin d → ℝ) :
-    (Q *ᵥ u + b) ⬝ᵥ (Q *ᵥ v + b) = u ⬝ᵥ v + (Q *ᵥ u) ⬝ᵥ b + (b ⬝ᵥ (Q *ᵥ v) + b ⬝ᵥ b) := by exact aux_add_glue _ _ _ _ _ (aux_dot_add _ _ b) (mulVec_dotProduct_mulVec Q hQ u v)
 
 private lemma aux_gram_rigid_apply {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α)
     (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1) (b : Fin d → ℝ) (i j : Fin n) :
@@ -194,7 +126,7 @@ private lemma gramMatrix_rigid {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fi
 private lemma aux_center_of_bias {n : ℕ} (hn : 0 < n) (G K : Matrix (Fin n) (Fin n) ℝ) (u v : Fin n → ℝ)
     (h : G = Matrix.of fun i j => K i j + u i + v j) : centerMatrix G = centerMatrix K := by
       subst h
-      apply centerMatrix_add_bias <;> assumption
+      apply centerMatrix_add_bias; assumption
 
 /-- A rigid motion leaves the double-centered Gram matrix unchanged. -/
 theorem centerMatrix_gram_rigid_invariant {α : Type*} {n d : ℕ} (hn : 0 < n) (f : Rep α d)
@@ -203,10 +135,6 @@ theorem centerMatrix_gram_rigid_invariant {α : Type*} {n d : ℕ} (hn : 0 < n) 
   exact aux_center_of_bias hn _ _ _ _ (gramMatrix_rigid f pts Q hQ b)
 
 /-! ### Global recovery of the orthogonal map from `d` spanning anchors -/
-
-private lemma aux_feat_entry {α : Type*} {d : ℕ} (f g : Rep α d)
-    (h : ∀ x y, repKernel f x y = repKernel g x y) (a : Fin d → α) (x : α) (i : Fin d) :
-    (featureMatrix f a *ᵥ f x) i = (featureMatrix g a *ᵥ g x) i := by exact h _ x
 
 private lemma featureMatrix_mulVec_eq {α : Type*} {d : ℕ} (f g : Rep α d)
     (h : ∀ x y, repKernel f x y = repKernel g x y) (a : Fin d → α) (x : α) :
@@ -220,9 +148,9 @@ private lemma featureMatrix_gram_eq {α : Type*} {d : ℕ} (f g : Rep α d)
   ext i j
   tauto
 
-private lemma aux_det_gram {d : ℕ} (F : Matrix (Fin d) (Fin d) ℝ) : (F * Fᵀ).det = F.det * F.det := by simp (disch := first | assumption | fun_prop | positivity | solve_by_elim (maxDepth := 3))
+private lemma aux_det_gram {d : ℕ} (F : Matrix (Fin d) (Fin d) ℝ) : (F * Fᵀ).det = F.det * F.det := by simp
 
-private lemma aux_det_congr {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) (h : A = B) : A.det = B.det := by apply congrArg <;> assumption
+private lemma aux_det_congr {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) (h : A = B) : A.det = B.det := by apply congrArg; assumption
 
 private lemma aux_eq3 (x y a b : ℝ) (h1 : x = a) (h2 : y = b) (h : x = y) : a = b := by exact by linarith
 
@@ -238,41 +166,7 @@ private lemma aux_unit_sq (x y : ℝ) (h : x * x = y * y) (hx : IsUnit x) : IsUn
 private lemma isUnit_det_of_gram_eq {d : ℕ} (F G : Matrix (Fin d) (Fin d) ℝ)
     (h : F * Fᵀ = G * Gᵀ) (hF : IsUnit F.det) : IsUnit G.det := by exact aux_unit_sq _ _ (aux_det_sq F G h) hF
 
-private lemma aux_transition {d : ℕ} (F G : Matrix (Fin d) (Fin d) ℝ) :
-    (G⁻¹ * F) * (G⁻¹ * F)ᵀ = G⁻¹ * (F * Fᵀ) * (G⁻¹)ᵀ := by simp only [transpose_mul, Matrix.mul_assoc]
-
-private lemma aux_inv_l {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUnit G.det) (B : Matrix (Fin d) (Fin d) ℝ) :
-    G⁻¹ * (G * B) = B := by exact nonsing_inv_mul_cancel_left G B hG
-
-private lemma aux_tr_one {d : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) (h : A = 1) : Aᵀ = 1 := by
-  subst h
-  exact transpose_one
-
-private lemma aux_inv_mul {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUnit G.det) : G⁻¹ * G = 1 := by exact nonsing_inv_mul G hG
-
-private lemma aux_inv_t {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUnit G.det) : (G⁻¹ * G)ᵀ = 1 := by exact aux_tr_one _ (aux_inv_mul G hG)
-
-private lemma aux_tr_mul {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) (h : (A * B)ᵀ = 1) : Bᵀ * Aᵀ = 1 := by aesop (add safe transpose_mul)
-
-private lemma aux_inv_t2 {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUnit G.det) : Gᵀ * (G⁻¹)ᵀ = 1 := by exact aux_tr_mul _ G (aux_inv_t G hG)
-
-private lemma aux_ig {d : ℕ} (X Y C : Matrix (Fin d) (Fin d) ℝ) (h1 : X = Y) (h2 : Y * C = 1) : X * C = 1 := by exact Eq.trans (congrArg (fun x => x * C) h1) h2
-
-private lemma aux_inv_gram {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUnit G.det) :
-    G⁻¹ * (G * Gᵀ) * (G⁻¹)ᵀ = 1 := by exact aux_ig _ _ _ (aux_inv_l G hG _) (aux_inv_t2 G hG)
-
-private lemma aux_tmt {d : ℕ} (X Y A B C : Matrix (Fin d) (Fin d) ℝ) (h1 : X = A * B * C) (h : B = Y) (h2 : A * Y * C = 1) : X = 1 := by exact Eq.trans (Eq.trans h1 (congrArg (fun x => x * C) (congrArg (fun x => A * x) h))) h2
-
-private lemma aux_tm2 {d : ℕ} (F G : Matrix (Fin d) (Fin d) ℝ) (h : F * Fᵀ = G * Gᵀ) (e : G⁻¹ * (G * Gᵀ) * (G⁻¹)ᵀ = 1) :
-    G⁻¹ * (F * Fᵀ) * (G⁻¹)ᵀ = 1 := by exact Eq.trans (congrFun (congrArg HMul.hMul (congrArg (HMul.hMul G⁻¹) h)) G⁻¹ᵀ) e
-
-private lemma aux_mtr {d : ℕ} (X Y : Matrix (Fin d) (Fin d) ℝ) (h1 : X = Y) (h2 : Y = 1) : X = 1 := by exact Eq.trans ‹_› ‹_›
-
 private lemma aux_tB {d : ℕ} (A F : Matrix (Fin d) (Fin d) ℝ) : (A * F) * (A * F)ᵀ = A * (F * Fᵀ) * Aᵀ := by simp only [transpose_mul, Matrix.mul_assoc]
-
-private lemma aux_tA0 {d : ℕ} (A X Y : Matrix (Fin d) (Fin d) ℝ) (h : X = Y) : A * X * Aᵀ = A * Y * Aᵀ := by
-  ext i j
-  simp [h]
 
 private lemma aux_tA1 {d : ℕ} (A F G : Matrix (Fin d) (Fin d) ℝ) (h : F * Fᵀ = G * Gᵀ) :
     (A * F) * (A * F)ᵀ = A * (G * Gᵀ) * Aᵀ := by
@@ -299,12 +193,6 @@ private lemma transition_mul_transpose {d : ℕ} (F G : Matrix (Fin d) (Fin d) �
     (h : F * Fᵀ = G * Gᵀ) (hG : IsUnit G.det) : (G⁻¹ * F) * (G⁻¹ * F)ᵀ = 1 := by exact aux_tD _ F G (aux_gi G hG) h
 
 private lemma aux_left {d : ℕ} (P : Matrix (Fin d) (Fin d) ℝ) (h : P * Pᵀ = 1) : Pᵀ * P = 1 := by exact (mul_eq_one_comm_of_card_eq _ _ _ (by omega)).2 h
-
-private lemma aux_orth_mk {d : ℕ} (P : Matrix (Fin d) (Fin d) ℝ) (h1 : Pᵀ * P = 1) (h2 : P * Pᵀ = 1) : IsOrthogonal P := by
-  (
-    unfold IsOrthogonal
-    exact ⟨h1, h2⟩
-  )
 
 private lemma aux_orth_of_right {d : ℕ} (P : Matrix (Fin d) (Fin d) ℝ) (h : P * Pᵀ = 1) : IsOrthogonal P := by
   (
@@ -346,7 +234,7 @@ private lemma aux_inv_vec {d : ℕ} (G : Matrix (Fin d) (Fin d) ℝ) (hG : IsUni
     G⁻¹ *ᵥ (G *ᵥ v) = v := by aesop (add safe mulVec_mulVec)
 
 private lemma aux_solve_a {d : ℕ} (F H : Matrix (Fin d) (Fin d) ℝ) (u : Fin d → ℝ) :
-    (H * F) *ᵥ u = H *ᵥ (F *ᵥ u) := by simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.vecMulVec_mul_vecMulVec, Matrix.vecMulVec_smul, Matrix.smul_vecMulVec, Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, Matrix.vecMulVec_mulVec, Matrix.vecMul_vecMulVec, op_smul_eq_smul, Matrix.mulVec_mulVec, Matrix.vecMul_vecMul, Matrix.one_mulVec, Matrix.vecMul_one, Matrix.add_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.mulVec_add, Matrix.mulVec_sub, Matrix.mulVec_smul, Matrix.add_vecMul, Matrix.sub_vecMul, Matrix.smul_vecMul, Matrix.vecMul_add, Matrix.vecMul_sub, Matrix.vecMul_smul, Matrix.vecMulVec_add, Matrix.vecMulVec_sub, Matrix.add_vecMulVec, Matrix.sub_vecMulVec, ← Matrix.dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+    (H * F) *ᵥ u = H *ᵥ (F *ᵥ u) := by simp only [Matrix.mulVec_mulVec]
 
 private lemma aux_sv {d : ℕ} (H : Matrix (Fin d) (Fin d) ℝ) (t w z v : Fin d → ℝ) (h1 : t = H *ᵥ w) (h2 : w = z)
     (h3 : H *ᵥ z = v) : v = t := by exact Eq.trans (Eq.trans (Eq.symm h3) (congrArg (fun x => H *ᵥ x) (Eq.symm h2))) (Eq.symm h1)
@@ -365,14 +253,6 @@ private lemma aux_trans_orth {α : Type*} {d : ℕ} (f g : Rep α d)
 private lemma aux_trans_map {α : Type*} {d : ℕ} (f g : Rep α d)
     (h : ∀ x y, repKernel f x y = repKernel g x y) (a : Fin d → α)
     (hF : IsUnit (featureMatrix f a).det) (x : α) : g x = ((featureMatrix g a)⁻¹ * featureMatrix f a) *ᵥ f x := by exact aux_solve _ _ (aux_g_unit f g h a hF) _ _ (featureMatrix_mulVec_eq f g h a x)
-
-private lemma aux_ex_mk {α : Type*} {d : ℕ} (f g : Rep α d) (Q : Matrix (Fin d) (Fin d) ℝ) (h1 : IsOrthogonal Q)
-    (h2 : ∀ x, g x = Q *ᵥ f x) : ∃ Q : Matrix (Fin d) (Fin d) ℝ, IsOrthogonal Q ∧ ∀ x, g x = Q *ᵥ f x := by exact ⟨Q, h1, h2⟩
-
-private lemma exists_orthogonal_of_kernel_eq {α : Type*} {d : ℕ} (f g : Rep α d)
-    (h : ∀ x y, repKernel f x y = repKernel g x y) (a : Fin d → α)
-    (hF : IsUnit (featureMatrix f a).det) :
-    ∃ Q : Matrix (Fin d) (Fin d) ℝ, IsOrthogonal Q ∧ ∀ x, g x = Q *ᵥ f x := by exact ⟨_, aux_trans_orth f g h a hF, aux_trans_map f g h a hF⟩
 
 private lemma aux_two_maps1 {α : Type*} {d : ℕ} (f g : Rep α d) (P Q : Matrix (Fin d) (Fin d) ℝ)
     (hP : ∀ x, g x = P *ᵥ f x) (hQ : ∀ x, g x = Q *ᵥ f x) (x : α) : P *ᵥ f x = Q *ᵥ f x := by exact Eq.trans (hP x).symm (hQ x)
@@ -426,9 +306,6 @@ private lemma aux_ct1 {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (i j : Fin n) :
 private lemma aux_ct_glue (x a r c t w n q : ℝ) (h : x = a - r / n - c / n + t / q) (e : w = t) :
     x = a - c / n - r / n + w / q := by exact Eq.trans (Eq.trans h (show a - r / n - c / n + t / q = a - c / n - r / n + t / q from by ring)) (congrArg (fun x => a - c / n - r / n + x) (congrArg (fun x => x / q) (Eq.symm e)))
 
-private lemma aux_ct2 {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (i j : Fin n) :
-    centerMatrix K j i = K j i - (∑ l, K l i) / n - (∑ k, K j k) / n + (∑ k, ∑ l, K l k) / (n : ℝ) ^ 2 := by exact aux_ct_glue _ _ _ _ _ _ _ _ (aux_center_apply K j i) (aux_total_transpose K)
-
 private lemma aux_center_transpose_apply {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (i j : Fin n) :
     centerMatrix Kᵀ i j = centerMatrix K j i := by exact aux_ct_glue _ _ _ _ _ _ _ _ (aux_ct1 K i j) (aux_total_transpose _)
 
@@ -460,9 +337,6 @@ private lemma aux_row_sum {n : ℕ} (a c : Fin n → ℝ) (r t m : ℝ) :
 private lemma aux_center_row {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) (i : Fin n) :
     ∑ j, centerMatrix K i j = ∑ j, K i j - n * ((∑ l, K i l) / n) - (∑ j, ∑ k, K k j) / n
       + n * ((∑ k, ∑ l, K k l) / (n : ℝ) ^ 2) := by exact aux_row_sum _ _ _ _ _
-
-private lemma aux_center_algebra (m R T : ℝ) (hm : m ≠ 0) :
-    R - m * (R / m) - T / m + m * (T / m ^ 2) = 0 := by field_simp <;> ring
 
 private lemma aux_rz_glue (m R T W : ℝ) (hm : m ≠ 0) (e : W = T) :
     R - m * (R / m) - W / m + m * (T / m ^ 2) = 0 := by linear_combination -m⁻¹ * e + (m⁻¹ * T - R) * mul_inv_cancel₀ (show m ≠ 0 from hm)
@@ -503,13 +377,6 @@ private lemma aux_frob_prod {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) :
 
 private lemma aux_frob_prod_sq {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) : frobInner K K = ∑ p : Fin n × Fin n, (K p.1 p.2) ^ 2 := by simp only [aux_frob_prod, sq]
 
-private lemma aux_cs {ι : Type*} [Fintype ι] (f g : ι → ℝ) (x y z : ℝ) (hx : x = ∑ p, f p * g p)
-    (hy : y = ∑ p, f p ^ 2) (hz : z = ∑ p, g p ^ 2) : x ^ 2 ≤ y * z := by
-      subst hx
-      subst hy
-      subst hz
-      apply Finset.sum_mul_sq_le_sq_mul_sq
-
 private lemma aux_cs2 {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) (x y z : ℝ) (hx : x = ∑ p : Fin n × Fin n, K p.1 p.2 * L p.1 p.2)
     (hy : y = ∑ p : Fin n × Fin n, (K p.1 p.2) ^ 2) (hz : z = ∑ p : Fin n × Fin n, (L p.1 p.2) ^ 2) :
     x ^ 2 ≤ y * z := by
@@ -521,15 +388,6 @@ private lemma aux_cs2 {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) (x y z : ℝ)
 /-- Cauchy-Schwarz for the Frobenius inner product. -/
 theorem frobInner_sq_le {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) :
     (frobInner K L) ^ 2 ≤ frobInner K K * frobInner L L := by exact aux_cs2 K L _ _ _ (aux_frob_prod K L) (aux_frob_prod_sq K) (aux_frob_prod_sq L)
-
-private lemma aux_frob_self {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) : frobInner K K = ∑ i, ∑ j, (K i j) ^ 2 := by
-  (
-    unfold frobInner
-    ring
-  )
-
-private lemma frobInner_self_nonneg {n : ℕ} (K : Matrix (Fin n) (Fin n) ℝ) : 0 ≤ frobInner K K := by
-  rw [aux_frob_self] <;> positivity
 
 private lemma aux_abs_eq (x y : ℝ) : |x / √y| = |x| / √y := by simp only [abs_div, abs_of_nonneg, Real.sqrt_nonneg]
 
@@ -580,28 +438,7 @@ private lemma aux_gram_col {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n 
 private lemma aux_gram_total {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
     ∑ k, ∑ l, gramMatrix f pts k l = ∑ a, (∑ l, f (pts l) a) * (∑ l, f (pts l) a) := by exact aux_total_gen _
 
-private lemma aux_cd_term (x y A m : ℝ) : (x - A / m) * (y - A / m) = x * y - x * A / m - A * y / m + A * A / m ^ 2 := by field_simp <;> ring
-
-private lemma aux_cd_s1 {d : ℕ} (p q r s : Fin d → ℝ) :
-    ∑ a, (p a - q a - r a + s a) = ∑ a, p a - ∑ a, q a - ∑ a, r a + ∑ a, s a := by
-      have key : ∑ a : Fin d, (p a + (-1 * q a + (-1 * r a + (s a + -1 * (p a - q a - r a + s a))))) = (0 : ℝ) := Finset.sum_eq_zero fun a _ => by ring
-      have key_sum : ∑ a : Fin d, (p a + (-1 * q a + (-1 * r a + (s a + -1 * (p a - q a - r a + s a))))) = ∑ a : Fin d, p a + (-1 * ∑ a : Fin d, q a + (-1 * ∑ a : Fin d, r a + (∑ a : Fin d, s a + -1 * ∑ a : Fin d, (p a - q a - r a + s a)))) := Finset.sum_add_distrib.trans (congrArg₂ (· + ·) rfl (Finset.sum_add_distrib.trans (congrArg₂ (· + ·) (Finset.mul_sum _ _ _).symm (Finset.sum_add_distrib.trans (congrArg₂ (· + ·) (Finset.mul_sum _ _ _).symm (Finset.sum_add_distrib.trans (congrArg₂ (· + ·) rfl (Finset.mul_sum _ _ _).symm)))))))
-      linear_combination key_sum - key
-
-private lemma aux_sdiv {d : ℕ} (q : Fin d → ℝ) (m : ℝ) : ∑ a, q a / m = (∑ a, q a) / m := by
-  have key : ∑ a : Fin d, (1 / m * q a + -1 * (q a / m)) = (0 : ℝ) := Finset.sum_eq_zero fun a _ => by ring
-  have key_sum : ∑ a : Fin d, (1 / m * q a + -1 * (q a / m)) = 1 / m * ∑ a : Fin d, q a + -1 * ∑ a : Fin d, q a / m := Finset.sum_add_distrib.trans (congrArg₂ (· + ·) (Finset.mul_sum _ _ _).symm (Finset.mul_sum _ _ _).symm)
-  linear_combination key_sum - key
-
-private lemma aux_lin4 (x p b c e u v w : ℝ) (h : x = p - b - c + e) (h1 : b = u) (h2 : c = v) (h3 : e = w) : x = p - u - v + w := by exact by linarith
-
-private lemma aux_cd_sum {d : ℕ} (p q r s : Fin d → ℝ) (m k : ℝ) :
-    ∑ a, (p a - q a / m - r a / m + s a / k) = ∑ a, p a - (∑ a, q a) / m - (∑ a, r a) / m + (∑ a, s a) / k := by exact aux_lin4 _ _ _ _ _ _ _ _ (aux_cd_s1 p _ _ _) (aux_sdiv q m) (aux_sdiv r m) (aux_sdiv s k)
-
 private lemma aux_sum_congr {d : ℕ} (F H : Fin d → ℝ) (h : ∀ a, F a = H a) : ∑ a, F a = ∑ a, H a := by exact Finset.sum_congr rfl fun x a => h x
-
-private lemma aux_cd_all {d : ℕ} (x y A : Fin d → ℝ) (m : ℝ) :
-    ∑ a, (x a - A a / m) * (y a - A a / m) = ∑ a, (x a * y a - x a * A a / m - A a * y a / m + A a * A a / m ^ 2) := by exact aux_sum_congr _ _ fun a => aux_cd_term _ _ _ m
 
 private lemma aux_centered_dot {d : ℕ} (x y A : Fin d → ℝ) (m : ℝ) :
     ∑ a, (x a - A a / m) * (y a - A a / m) =
@@ -627,7 +464,7 @@ private lemma aux_eq6 (x y a b : ℝ) (h1 : x = a) (h2 : y = b) (h : b = a) : x 
 private lemma aux_cg_apply {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) (i j : Fin n) :
     centerMatrix (gramMatrix f pts) i j = (centeredFeatures f pts * (centeredFeatures f pts)ᵀ) i j := by exact aux_eq6 _ _ _ _ (aux_cg_left f pts i j) (aux_cf_entry f pts i j) (aux_centered_dot _ _ _ _)
 
-private lemma centerMatrix_gram_eq {α : Type*} {n d : ℕ} (hn : 0 < n) (f : Rep α d) (pts : Fin n → α) :
+private lemma centerMatrix_gram_eq {α : Type*} {n d : ℕ} (f : Rep α d) (pts : Fin n → α) :
     centerMatrix (gramMatrix f pts) =
       centeredFeatures f pts * (centeredFeatures f pts)ᵀ := by exact mat_ext _ _ (aux_cg_apply f pts)
 
@@ -666,7 +503,7 @@ private lemma aux_frob_expand {n d e : ℕ} (X : Matrix (Fin n) (Fin d) ℝ)
 
 private lemma aux_sq_e1 {n : ℕ} (x y : Fin n → ℝ) :
     (∑ i, x i * y i) ^ 2 = ∑ i, ∑ j, (x i * y i) * (x j * y j) := by
-      simp only [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.sum_mul, Finset.card_univ, Fintype.card_fin]
+      simp only [← Finset.mul_sum, ← Finset.sum_mul]
       ring
 
 private lemma aux_sq_e2 {n : ℕ} (x y : Fin n → ℝ) :
@@ -682,9 +519,7 @@ private lemma aux_sq_pt {n d e : ℕ} (X : Matrix (Fin n) (Fin d) ℝ)
 private lemma aux_sq_expand {n d e : ℕ} (X : Matrix (Fin n) (Fin d) ℝ)
     (Y : Matrix (Fin n) (Fin e) ℝ) :
     ∑ a, ∑ b, (∑ i, X i a * Y i b) ^ 2 =
-      ∑ a, ∑ b, ∑ i, ∑ j, (X i a * X j a) * (Y i b * Y j b) := by simp only [PlatonicRep.KernelIsometry.aux_ss_congr, PlatonicRep.KernelIsometry.aux_sq_pt]
-
-private lemma aux_eq5 (x a b y : ℝ) (h1 : x = a) (h2 : a = b) (h3 : y = b) : x = y := by exact by linarith
+      ∑ a, ∑ b, ∑ i, ∑ j, (X i a * X j a) * (Y i b * Y j b) := by simp only [PlatonicRep.KernelIsometry.aux_sq_pt]
 
 private lemma aux_sum4XY {n d e : ℕ} (X : Matrix (Fin n) (Fin d) ℝ) (Y : Matrix (Fin n) (Fin e) ℝ) :
     ∑ i, ∑ j, ∑ a, ∑ b, (X i a * X j a) * (Y i b * Y j b) =
@@ -714,23 +549,23 @@ private lemma aux_fgn2 {n d e : ℕ} (A B : Matrix (Fin n) (Fin n) ℝ) (X : Mat
       apply aux_fgn
 
 /-- Centered Gram matrices have nonnegative Frobenius inner product. -/
-theorem frobInner_center_gram_nonneg {α β : Type*} {n d e : ℕ} (hn : 0 < n) (f : Rep α d)
+theorem frobInner_center_gram_nonneg {α β : Type*} {n d e : ℕ} (f : Rep α d)
     (g : Rep β e) (pts : Fin n → α) (pts' : Fin n → β) :
-    0 ≤ frobInner (centerMatrix (gramMatrix f pts)) (centerMatrix (gramMatrix g pts')) := by exact aux_fgn2 _ _ _ _ (centerMatrix_gram_eq hn f pts) (centerMatrix_gram_eq hn g pts')
+    0 ≤ frobInner (centerMatrix (gramMatrix f pts)) (centerMatrix (gramMatrix g pts')) := by exact aux_fgn2 _ _ _ _ (centerMatrix_gram_eq f pts) (centerMatrix_gram_eq g pts')
 
 private lemma aux_div_nn (x y : ℝ) (h : 0 ≤ x) : 0 ≤ x / √y := by exact by positivity
 
-private lemma aux_cka_nonneg {α β : Type*} {n d e : ℕ} (hn : 0 < n) (f : Rep α d)
+private lemma aux_cka_nonneg {α β : Type*} {n d e : ℕ} (f : Rep α d)
     (g : Rep β e) (pts : Fin n → α) (pts' : Fin n → β) :
-    0 ≤ cka (gramMatrix f pts) (gramMatrix g pts') := by exact aux_div_nn _ _ (frobInner_center_gram_nonneg hn f g pts pts')
+    0 ≤ cka (gramMatrix f pts) (gramMatrix g pts') := by exact aux_div_nn _ _ (frobInner_center_gram_nonneg f g pts pts')
 
 private lemma aux_cka_le {n : ℕ} (K L : Matrix (Fin n) (Fin n) ℝ) : cka K L ≤ 1 := by simp only [_root_.le_of_abs_le, PlatonicRep.KernelIsometry.abs_cka_le_one]
 
 /-- CKA of two Gram matrices lies in `[0, 1]`, also across modalities and feature dimensions. -/
-theorem cka_gram_mem_unit_interval {α β : Type*} {n d e : ℕ} (hn : 0 < n) (f : Rep α d)
+theorem cka_gram_mem_unit_interval {α β : Type*} {n d e : ℕ} (f : Rep α d)
     (g : Rep β e) (pts : Fin n → α) (pts' : Fin n → β) :
     0 ≤ cka (gramMatrix f pts) (gramMatrix g pts') ∧
-      cka (gramMatrix f pts) (gramMatrix g pts') ≤ 1 := by exact ⟨aux_cka_nonneg hn f g pts pts', aux_cka_le _ _⟩
+      cka (gramMatrix f pts) (gramMatrix g pts') ≤ 1 := by exact ⟨aux_cka_nonneg f g pts pts', aux_cka_le _ _⟩
 
 private lemma aux_smul_row {n : ℕ} (c : ℝ) (K : Matrix (Fin n) (Fin n) ℝ) (i : Fin n) : ∑ l, (c • K) i l = c * ∑ l, K i l := by exact aux_eq3 _ _ _ _ (Finset.mul_sum _ _ c) (smul_eq_mul c _) rfl
 
@@ -774,17 +609,17 @@ private lemma aux_sq_eq (s F : ℝ) : s ^ 2 * F * F = (s * F) ^ 2 := by linarith
 
 private lemma aux_sqrt (s F : ℝ) (hs : 0 < s) (hF : 0 < F) : √(s ^ 2 * F * F) = s * F := by
   rw [aux_sq_eq]
-  rw [Real.sqrt_sq] <;> positivity
+  rw [Real.sqrt_sq]; positivity
 
 private lemma aux_div_eq (x y : ℝ) (h : y = x) (hx : 0 < x) : x / y = 1 := by
   subst h
-  rw [div_self] <;> first | positivity | ring
+  rw [div_self]; positivity
 
 private lemma ratio_eq_one (s F : ℝ) (hs : 0 < s) (hF : 0 < F) :
     s * F / √(s ^ 2 * F * F) = 1 := by exact aux_div_eq _ _ (aux_sqrt s F hs hF) (mul_pos hs hF)
 
 private lemma aux_smul_dot {d : ℕ} (c : ℝ) (u v : Fin d → ℝ) : (c • u) ⬝ᵥ (c • v) = c ^ 2 * (u ⬝ᵥ v) := by
-  simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, smul_mul, vecMulVec_mul_vecMulVec, vecMulVec_smul, smul_vecMulVec, mul_vecMulVec, vecMulVec_mul, vecMulVec_mulVec, vecMul_vecMulVec, op_smul_eq_smul, mulVec_mulVec, vecMul_vecMul, one_mulVec, vecMul_one, add_mulVec, sub_mulVec, smul_mulVec, mulVec_add, mulVec_sub, mulVec_smul, add_vecMul, sub_vecMul, smul_vecMul, vecMul_add, vecMul_sub, vecMul_smul, vecMulVec_add, vecMulVec_sub, add_vecMulVec, sub_vecMulVec, ← dotProduct_mulVec, dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
+  simp only [dotProduct_smul, smul_dotProduct, smul_eq_mul]
   ring1
 
 private lemma aux_gram_smul_apply {α : Type*} {n d : ℕ} (c : ℝ) (f : Rep α d) (pts : Fin n → α) (i j : Fin n) :
@@ -808,11 +643,6 @@ private lemma aux_cgs1 {α : Type*} {n d : ℕ} (c : ℝ) (f : Rep α d) (pts : 
 private lemma aux_center_gram_smul {α : Type*} {n d : ℕ} (c : ℝ) (f : Rep α d) (pts : Fin n → α) :
     centerMatrix (gramMatrix (fun x => c • f x) pts) = c ^ 2 • centerMatrix (gramMatrix f pts) := by exact aux_mat_trans _ _ _ (aux_cgs1 c f pts) (centerMatrix_smul _ _)
 
-private lemma aux_sc1 {α : Type*} {n d : ℕ} (f : Rep α d)
-    (pts : Fin n → α) (Q : Matrix (Fin d) (Fin d) ℝ) (b : Fin d → ℝ) (c : ℝ) :
-    centerMatrix (gramMatrix (fun x => c • (Q *ᵥ f x) + b) pts) =
-      centerMatrix (gramMatrix (fun x => Q *ᵥ (c • f x) + b) pts) := by simp [aux_sim_rep]
-
 private lemma aux_sc2 {α : Type*} {n d : ℕ} (hn : 0 < n) (f : Rep α d)
     (pts : Fin n → α) (Q : Matrix (Fin d) (Fin d) ℝ) (hQ : Qᵀ * Q = 1) (b : Fin d → ℝ) (c : ℝ) :
     centerMatrix (gramMatrix (fun x => Q *ᵥ (c • f x) + b) pts) = centerMatrix (gramMatrix (fun x => c • f x) pts) := by exact centerMatrix_gram_rigid_invariant hn _ pts Q hQ b
@@ -835,27 +665,10 @@ private lemma centerMatrix_gram_similarity {α : Type*} {n d : ℕ} (hn : 0 < n)
 
 private lemma aux_ck (p q r p1 q1 : ℝ) (h1 : p = p1) (h2 : q = q1) : p / √(q * r) = p1 / √(q1 * r) := by exact Eq.trans (congrArg (fun x => p / x) (congrArg (fun x => √x) (congrArg (fun x => x * r) h2))) (congrArg (fun x => x / √(q1 * r)) h1)
 
-private lemma aux_fc1 {n : ℕ} (A A' B : Matrix (Fin n) (Fin n) ℝ) (h : A = A') : frobInner A B = frobInner A' B := by
-  subst h
-  exact Eq.refl (frobInner A B)
-
-private lemma aux_fc2 {n : ℕ} (A A' : Matrix (Fin n) (Fin n) ℝ) (h : A = A') : frobInner A A = frobInner A' A' := by
-  subst h
-  exact Eq.refl (frobInner A A)
-
 private lemma aux_fk1 {n : ℕ} (A B : Matrix (Fin n) (Fin n) ℝ) (s : ℝ) (h : A = s • B) :
     frobInner A B = s * frobInner B B := by
       subst h
       apply frobInner_smul_left
-
-private lemma aux_fk2a {n : ℕ} (A B : Matrix (Fin n) (Fin n) ℝ) (s : ℝ) (h : A = s • B) :
-    frobInner A A = frobInner (s • B) (s • B) := by apply aux_fc2 <;> assumption
-
-private lemma aux_fk2b {n : ℕ} (A C : Matrix (Fin n) (Fin n) ℝ) (r : ℝ) (h : A = C) (e : frobInner C C = r) :
-    frobInner A A = r := by
-      subst h
-      subst e
-      exact Eq.refl (frobInner A A)
 
 private lemma aux_fk2c {n : ℕ} (B : Matrix (Fin n) (Fin n) ℝ) (s : ℝ) :
     frobInner (s • B) (s • B) = s ^ 2 * frobInner B B := by exact frobInner_smul_smul s B
@@ -944,7 +757,7 @@ private lemma cf_s0 (i : Fin 4) :
 private lemma cf_s1 (i : Fin 4) :
     centeredFeatures (fun x => stretch *ᵥ crossRep x) id i 1 = 2 * crossRep i 1 := by exact aux_trans4 _ _ _ (cf_s1' i) (stretch_one _)
 
-private lemma two_sum (F : Fin 2 → Fin 2 → ℝ) : ∑ a, ∑ b, F a b = F 0 0 + F 0 1 + (F 1 0 + F 1 1) := by simpa using Fin.sum_univ_two
+private lemma two_sum (F : Fin 2 → Fin 2 → ℝ) : ∑ a, ∑ b, F a b = F 0 0 + F 0 1 + (F 1 0 + F 1 1) := by simp [Fin.sum_univ_two]
 
 private lemma frob_sq2 (X Y : Matrix (Fin 4) (Fin 2) ℝ) :
     ∑ a, ∑ b, (∑ i, X i a * Y i b) ^ 2 = (∑ i, X i 0 * Y i 0) ^ 2 + (∑ i, X i 0 * Y i 1) ^ 2
@@ -954,14 +767,8 @@ private lemma frob_two (X Y : Matrix (Fin 4) (Fin 2) ℝ) :
     frobInner (X * Xᵀ) (Y * Yᵀ) = (∑ i, X i 0 * Y i 0) ^ 2 + (∑ i, X i 0 * Y i 1) ^ 2
       + ((∑ i, X i 1 * Y i 0) ^ 2 + (∑ i, X i 1 * Y i 1) ^ 2) := by exact aux_trans4 _ _ _ (frobInner_gram_eq_sum_sq X Y) (frob_sq2 X Y)
 
-private lemma four_pos : 0 < 4 := by omega
-
 private lemma cg4 (f : Rep (Fin 4) 2) :
-    centerMatrix (gramMatrix f id) = centeredFeatures f id * (centeredFeatures f id)ᵀ := by exact centerMatrix_gram_eq (by omega) f _
-
-private lemma frob_cf0 (f g : Rep (Fin 4) 2) :
-    frobInner (centerMatrix (gramMatrix f id)) (centerMatrix (gramMatrix g id)) =
-      frobInner (centeredFeatures f id * (centeredFeatures f id)ᵀ) (centeredFeatures g id * (centeredFeatures g id)ᵀ) := by simp [cg4]
+    centerMatrix (gramMatrix f id) = centeredFeatures f id * (centeredFeatures f id)ᵀ := by exact centerMatrix_gram_eq f _
 
 private lemma frob_cf (f g : Rep (Fin 4) 2) :
     frobInner (centerMatrix (gramMatrix f id)) (centerMatrix (gramMatrix g id)) =
@@ -984,35 +791,35 @@ private lemma raw_ss : frobInner (centerMatrix (gramMatrix (fun x => stretch *�
       (∑ i, crossRep i 0 * crossRep i 0) ^ 2 + (∑ i, crossRep i 0 * (2 * crossRep i 1)) ^ 2
       + ((∑ i, 2 * crossRep i 1 * crossRep i 0) ^ 2 + (∑ i, 2 * crossRep i 1 * (2 * crossRep i 1)) ^ 2) := by simp only [frob_cf, cf_s0, cf_s1]
 
-private lemma m00 : ∑ i, crossRep i 0 * crossRep i 0 = 1 + 1 := by
+private lemma cross_moment_xx : ∑ i, crossRep i 0 * crossRep i 0 = 1 + 1 := by
   rw [Fin.sum_univ_four]
   simp [crossRep]
 
-private lemma m01 : ∑ i, crossRep i 0 * crossRep i 1 = 0 := by
+private lemma cross_moment_xy : ∑ i, crossRep i 0 * crossRep i 1 = 0 := by
   rw [Fin.sum_univ_four]
   simp [PlatonicRep.KernelIsometry.crossRep]
 
-private lemma m10 : ∑ i, crossRep i 1 * crossRep i 0 = 0 := by
+private lemma cross_moment_yx : ∑ i, crossRep i 1 * crossRep i 0 = 0 := by
   rw [Fin.sum_univ_four]
   simp [crossRep]
 
-private lemma m11 : ∑ i, crossRep i 1 * crossRep i 1 = 1 + 1 := by
+private lemma cross_moment_yy : ∑ i, crossRep i 1 * crossRep i 1 = 1 + 1 := by
   rw [Fin.sum_univ_four]
   simp [crossRep]
 
-private lemma s01 : ∑ i, crossRep i 0 * (2 * crossRep i 1) = 0 := by
+private lemma mixed_moment_xy : ∑ i, crossRep i 0 * (2 * crossRep i 1) = 0 := by
   rw [Fin.sum_univ_four]
   simp [PlatonicRep.KernelIsometry.crossRep]
 
-private lemma s10 : ∑ i, 2 * crossRep i 1 * crossRep i 0 = 0 := by
+private lemma mixed_moment_yx : ∑ i, 2 * crossRep i 1 * crossRep i 0 = 0 := by
   rw [Fin.sum_univ_four]
   simp [PlatonicRep.KernelIsometry.crossRep]
 
-private lemma s11 : ∑ i, 2 * crossRep i 1 * crossRep i 1 = 2 + 2 := by
+private lemma mixed_moment_yy : ∑ i, 2 * crossRep i 1 * crossRep i 1 = 2 + 2 := by
   rw [Fin.sum_univ_four]
   simp [PlatonicRep.KernelIsometry.crossRep]
 
-private lemma t11 : ∑ i, 2 * crossRep i 1 * (2 * crossRep i 1) = 2 * 2 + 2 * 2 := by
+private lemma stretch_moment_yy : ∑ i, 2 * crossRep i 1 * (2 * crossRep i 1) = 2 * 2 + 2 * 2 := by
   rw [Fin.sum_univ_four]
   simp [cr1]
 
@@ -1025,17 +832,17 @@ private lemma n_ss : ((1 : ℝ) + 1) ^ 2 + 0 ^ 2 + (0 ^ 2 + (2 * 2 + 2 * 2) ^ 2)
 private lemma val_sc (F : ℝ) (h : F = (∑ i, crossRep i 0 * crossRep i 0) ^ 2 + (∑ i, crossRep i 0 * crossRep i 1) ^ 2
       + ((∑ i, 2 * crossRep i 1 * crossRep i 0) ^ 2 + (∑ i, 2 * crossRep i 1 * crossRep i 1) ^ 2)) : F = 20 := by
         subst h
-        simp only [m00, m01, s10, s11, n_sc]
+        simp only [cross_moment_xx, cross_moment_xy, mixed_moment_yx, mixed_moment_yy, n_sc]
 
 private lemma val_ss (F : ℝ) (h : F = (∑ i, crossRep i 0 * crossRep i 0) ^ 2 + (∑ i, crossRep i 0 * (2 * crossRep i 1)) ^ 2
       + ((∑ i, 2 * crossRep i 1 * crossRep i 0) ^ 2 + (∑ i, 2 * crossRep i 1 * (2 * crossRep i 1)) ^ 2)) : F = 68 := by
         subst h
-        simp only [m00, s01, s10, t11, n_ss]
+        simp only [cross_moment_xx, mixed_moment_xy, mixed_moment_yx, stretch_moment_yy, n_ss]
 
 private lemma val_cc (F : ℝ) (h : F = (∑ i, crossRep i 0 * crossRep i 0) ^ 2 + (∑ i, crossRep i 0 * crossRep i 1) ^ 2
       + ((∑ i, crossRep i 1 * crossRep i 0) ^ 2 + (∑ i, crossRep i 1 * crossRep i 1) ^ 2)) : F = 8 := by
         subst h
-        simp only [m00, m01, m10, m11, n_cc]
+        simp only [cross_moment_xx, cross_moment_xy, cross_moment_yx, cross_moment_yy, n_cc]
 
 private lemma aux_fsc : frobInner (centerMatrix (gramMatrix (fun x => stretch *ᵥ crossRep x) id))
       (centerMatrix (gramMatrix crossRep id)) = 20 := by exact val_sc (frobInner (centerMatrix (gramMatrix (fun x => stretch *ᵥ crossRep x) id)) (centerMatrix (gramMatrix crossRep id))) raw_sc
@@ -1063,7 +870,7 @@ private lemma aux_det_stretch : stretch.det = 2 := by simp only [stretch, det_fi
 
 private lemma aux_u2 (x : ℝ) (h : x = 2) : IsUnit x := by
   subst h
-  simpa using isUnit_iff_ne_zero
+  simp [isUnit_iff_ne_zero]
 
 private lemma aux_unit_stretch : IsUnit stretch.det := by exact aux_u2 _ aux_det_stretch
 

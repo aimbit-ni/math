@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Analysis.SpecificLimits.Basic
 import ZeroDiv.Basic
@@ -23,16 +24,16 @@ namespace Epsilon
 
 /-! ## 1. Surrogate Definitions and Fixed-`ε` Properties -/
 
-/-- Shifted-denominator division `a / (b + ε)`. -/
+/-- Shifted-denominator division `a / (b + ε)` (returns `0` when `b + ε = 0` by Mathlib's `x / 0 = 0` convention). -/
 noncomputable def divShift (ε a b : ℝ) : ℝ := a / (b + ε)
 
-/-- Rational analogue `a / (b + ε)` over `ℚ`. -/
+/-- Rational analogue `a / (b + ε)` over `ℚ` (returns `0` when `b + ε = 0` by Mathlib's `x / 0 = 0` convention). -/
 def divShiftQ (ε a b : ℚ) : ℚ := a / (b + ε)
 
-/-- Tikhonov-regularized division `(a * b) / (b^2 + ε^2)`. -/
+/-- Tikhonov-regularized division `(a * b) / (b^2 + ε^2)` (returns `0` at `(b, ε) = (0, 0)` by Mathlib's `0 / 0 = 0` convention). -/
 noncomputable def divTikhonov (ε a b : ℝ) : ℝ := (a * b) / (b ^ 2 + ε ^ 2)
 
-/-- At `b = 0`, `divShift` evaluates to `a / ε` (dependent on `ε` whenever `a ≠ 0`). -/
+/-- At `b = 0`, `divShift` evaluates to `a / ε` (`0` at `ε = 0` by Mathlib's `x / 0 = 0` convention, and dependent on `ε` whenever `a ≠ 0`). -/
 theorem divShift_at_zero (ε a : ℝ) : divShift ε a 0 = a / ε := by
   simp [divShift]
 
@@ -136,8 +137,8 @@ theorem not_exists_finite_limit_divShift_zero {a : ℝ} (ha : a ≠ 0) :
   exact ha (tendsto_nhds_unique h_prod_const h_prod_zero)
 
 /-- **Theorem 3 (path-dependent limits at `(0, 0)`):**
-    for every prescribed real value `c : ℝ`, approaching `(0, 0)` along the ray
-    `(a(ε), b(ε)) = (c * ε, ε)` (`ε → 0, ε ≠ 0`) yields `(c * ε) / ε → c`, motivating `0 / 0 = bot`. -/
+    for every prescribed real value `c : ℝ`, approaching `(0, 0)` along the punctured ray `nhdsWithin 0 {0}ᶜ`
+    with `(a(ε), b(ε)) = (c * ε, ε)` yields `(c * ε) / ε → c` (at `ε = 0` itself `(c * 0) / 0 = 0` by Mathlib's convention), motivating `0 / 0 = bot`. -/
 theorem tendsto_zero_over_zero_any_value (c : ℝ) :
     Filter.Tendsto (fun ε : ℝ => c * ε) (nhds 0) (nhds 0) ∧
     Filter.Tendsto (fun ε : ℝ => ε) (nhds 0) (nhds 0) ∧

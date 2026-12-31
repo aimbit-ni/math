@@ -1,13 +1,13 @@
+-- SPDX-License-Identifier: MIT
 import Mathlib.Analysis.Complex.Basic
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic
+import SageAudit.Exclusion
 noncomputable section
 namespace SageAudit.Twins
-abbrev Q := Fin 2
-abbrev Pair := Q × Q
+open SageAudit.Exclusion (Q Pair Op)
 abbrev Quad := Q × Q × Q × Q
-abbrev Op (ι : Type) := Matrix ι ι ℂ
 abbrev Bath := Fin 4 → ℝ
 def eps (i j : Q) : ℂ := !![0,1;-1,0] i j
 def psi (x : Quad) : ℂ := eps x.1 x.2.2.1 * eps x.2.1 x.2.2.2 / 2

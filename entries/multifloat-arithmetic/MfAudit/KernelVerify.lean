@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import MfAudit.Basic
 import MfAudit.Spec
 import Mathlib.Data.Rat.Floor
@@ -272,7 +273,7 @@ lemma powerResidue (t : ℤ) (s low : ℕ) (hl : low < 2^s) :
     0 < t*2^s + 2*(low : ℤ) ↔
       0 < t ∨ (t = 0 ∧ low ≠ 0) ∨ (t = -1 ∧ 2^s < 2*low) := by (apply MfAudit.Kernel.halfCore <;> assumption)
 lemma residueEquality (t : ℤ) (s low : ℕ) (hl : low < 2^s) :
-    up t s low = (0 < t ∨ (t = 0 ∧ low ≠ 0) ∨ (t = -1 ∧ 2^s < 2*low)) := by (rw [MfAudit.Kernel.halfPow] <;> first | assumption | (solve_by_elim (maxDepth := 3)))
+    up t s low = (0 < t ∨ (t = 0 ∧ low ≠ 0) ∨ (t = -1 ∧ 2^s < 2*low)) := by (rw [MfAudit.Kernel.halfPow] <;> solve_by_elim (maxDepth := 3))
 lemma upSpec (t : ℤ) (s low : ℕ) (hl : low < 2^s) :
     up t s low ↔ 0 < t ∨ (t = 0 ∧ low ≠ 0) ∨ (t = -1 ∧ 2^s < 2*low) := by
       constructor
@@ -712,6 +713,13 @@ local grind_pattern mantBound => packScale C (exponent C)
 theorem chooseFits (C : ℕ) (h : choose C false false < 127) :
     C ≤ limit (choose C false false) := by grind
 def kernelByte (P : ℕ) (E : ℤ) := choose ⌈(P : ℚ) * 2^(E+3)⌉₊ false false
+
+/-- What `kernelByte` chooses. The function `choose` of this module is an explicit computation, not `Classical.choose`: for the
+demand `C = ⌈P * 2 ^ (E + 3)⌉₊` the byte packs the exponent `exponent C` and the mantissa `mant C (exponent C)`, and below the
+saturation code `127` its limit covers the demand. -/
+theorem kernelByte_spec (P : ℕ) (E : ℤ) :
+    kernelByte P E = packScale ⌈(P : ℚ) * 2^(E+3)⌉₊ (exponent ⌈(P : ℚ) * 2^(E+3)⌉₊) ∧
+    (kernelByte P E < 127 → ⌈(P : ℚ) * 2^(E+3)⌉₊ ≤ limit (kernelByte P E)) := by exact ⟨normalPath _, chooseFits _⟩
 
 theorem kernelMono (P P' : ℕ) (E : ℤ) (h : P ≤ P') :
     kernelByte P E ≤ kernelByte P' E := by

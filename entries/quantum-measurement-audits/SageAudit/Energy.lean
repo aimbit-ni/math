@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit.Breakthroughs
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Analysis.Complex.Basic
@@ -5,38 +6,38 @@ import Mathlib.Analysis.Complex.Basic
 noncomputable section
 namespace SageAudit.Energy
 open Matrix
-abbrev Pair (d : ℕ) := Fin d × Fin d
+abbrev PairIndex (d : ℕ) := Fin d × Fin d
 variable {d : ℕ}
 
-def hamiltonian (E : Pair d → ℝ) : Matrix (Pair d) (Pair d) ℂ :=
+def hamiltonian (E : PairIndex d → ℝ) : Matrix (PairIndex d) (PairIndex d) ℂ :=
   diagonal (fun p => (E p : ℂ))
-def coeff (C : Pair d → ℂ) : Matrix (Fin d) (Fin d) ℂ :=
+def coeff (C : PairIndex d → ℂ) : Matrix (Fin d) (Fin d) ℂ :=
   Matrix.of (fun i j => C (i,j))
-def schmidtRank (C : Pair d → ℂ) := (coeff C).rank
-def modes (C : Pair d → ℂ) := Finset.univ.filter (fun p => C p ≠ 0)
-def levels (E : Pair d → ℝ) (C : Pair d → ℂ) := (modes C).image E
-def aligned (C : Pair d → ℂ) := ∀ i j, i ≠ j → C (i,j) = 0
+def schmidtRank (C : PairIndex d → ℂ) := (coeff C).rank
+def modes (C : PairIndex d → ℂ) := Finset.univ.filter (fun p => C p ≠ 0)
+def levels (E : PairIndex d → ℝ) (C : PairIndex d → ℂ) := (modes C).image E
+def aligned (C : PairIndex d → ℂ) := ∀ i j, i ≠ j → C (i,j) = 0
 
 def s : ℂ := ↑(Real.sqrt (1/2))
-def bell (p : Pair 2) : ℂ := if p.1 = p.2 then s else 0
-def deg (p : Pair 2) : ℝ := !![0,1;2,0] p.1 p.2
-def splitE (p : Pair 2) : ℝ := !![0,1;2,3] p.1 p.2
-def cross (p : Pair 2) : ℂ := if p.1 = p.2 then 0 else s
+def bell (p : PairIndex 2) : ℂ := if p.1 = p.2 then s else 0
+def deg (p : PairIndex 2) : ℝ := !![0,1;2,0] p.1 p.2
+def splitE (p : PairIndex 2) : ℝ := !![0,1;2,3] p.1 p.2
+def cross (p : PairIndex 2) : ℂ := if p.1 = p.2 then 0 else s
 def had : Matrix (Fin 2) (Fin 2) ℂ := !![s,s;s,-s]
 def phiMinus : Matrix (Fin 2) (Fin 2) ℂ := !![s,0;0,-s]
 
 attribute [local simp] Fin.sum_univ_two Fintype.sum_prod_type Fin.forall_fin_two Prod.forall
 attribute [local simp] Matrix.mul_apply Matrix.one_apply Matrix.diagonal_apply
-lemma mode_inj (C : Pair d → ℂ) (E : Pair d → ℝ)
+lemma mode_inj (C : PairIndex d → ℂ) (E : PairIndex d → ℝ)
     (h : Set.InjOn E {p | C p ≠ 0}) : Set.InjOn E ↑(modes C) := by simp_all [SageAudit.Energy.modes]
-lemma diagonal_entry (C : Pair d → ℂ) (h : aligned C) (i j : Fin d) :
+lemma diagonal_entry (C : PairIndex d → ℂ) (h : aligned C) (i j : Fin d) :
     C (i,j) = if i = j then C (i,i) else 0 := by
       have h_1 := by unfold SageAudit.Energy.aligned at h; exact h
       grind (splits := 4) (ematch := 3)
-lemma diagonal_coeff (C : Pair d → ℂ) (h : aligned C) :
+lemma diagonal_coeff (C : PairIndex d → ℂ) (h : aligned C) :
     coeff C = diagonal (fun i => C (i,i)) :=
   Matrix.ext (fun i j => (diagonal_entry C h i j).trans (Matrix.diagonal_apply (fun k => C (k,k)) i j).symm)
-lemma mode_norm_entry (C : Pair d → ℂ) (i j : Fin d)
+lemma mode_norm_entry (C : PairIndex d → ℂ) (i j : Fin d)
     (he : C (i,j) = if i=j then C (i,i) else 0) :
     C (i,j) ≠ 0 ↔ (if i=j then ‖C (i,i)‖ else 0) ≠ 0 := by
       constructor
@@ -47,11 +48,11 @@ lemma mode_norm_entry (C : Pair d → ℂ) (i j : Fin d)
         intro h1
         simp_all
 
-lemma norm_modes (C : Pair d → ℂ) (h : aligned C) :
-    modes C = Finset.univ.filter (fun p : Pair d =>
+lemma norm_modes (C : PairIndex d → ℂ) (h : aligned C) :
+    modes C = Finset.univ.filter (fun p : PairIndex d =>
       (if p.1 = p.2 then ‖C (p.1,p.1)‖ else 0) ≠ 0) :=
   Finset.filter_congr (fun p _ => mode_norm_entry C p.1 p.2 (diagonal_entry C h p.1 p.2))
-lemma norm_filter (C : Pair d → ℂ) :
+lemma norm_filter (C : PairIndex d → ℂ) :
     Finset.univ.filter (fun i => ‖C (i,i)‖ ≠ 0) =
     Finset.univ.filter (fun i => C (i,i) ≠ 0) := by norm_num
 lemma rank_filter (w : Fin d → ℂ) : (diagonal w).rank =
@@ -70,10 +71,10 @@ lemma s_norm : ‖s‖^2 = 1/2 := by simp (disch := positivity) [SageAudit.Energ
 attribute [local simp] s_star s_norm s_nonzero s_sq bell cross coeff had phiMinus deg splitE
 lemma bell_norm : (∑ p, ‖bell p‖^2) = 1 := by norm_num
 lemma cross_norm : (∑ p, ‖cross p‖^2) = 1 := by norm_num
-lemma pair_univ : (Finset.univ : Finset (Pair 2)) = {(0,0),(0,1),(1,0),(1,1)} := by rfl
+lemma pair_univ : (Finset.univ : Finset (PairIndex 2)) = {(0,0),(0,1),(1,0),(1,1)} := by rfl
 attribute [local simp] modes pair_univ Matrix.det_fin_two
 
-lemma bell_iff (p : Pair 2) : bell p ≠ 0 ↔ p.1 = p.2 := by
+lemma bell_iff (p : PairIndex 2) : bell p ≠ 0 ↔ p.1 = p.2 := by
   constructor
   · intro h
     simp_all [SageAudit.Energy.bell]
@@ -81,10 +82,10 @@ lemma bell_iff (p : Pair 2) : bell p ≠ 0 ↔ p.1 = p.2 := by
     intro h1
     simp_all [SageAudit.Energy.bell]
 lemma diag_cases :
-    ((0:Fin 2) = 0 ↔ (0,0) ∈ ({(0,0),(1,1)} : Finset (Pair 2))) ∧
-    ((0:Fin 2) = 1 ↔ (0,1) ∈ ({(0,0),(1,1)} : Finset (Pair 2))) ∧
-    ((1:Fin 2) = 0 ↔ (1,0) ∈ ({(0,0),(1,1)} : Finset (Pair 2))) ∧
-    ((1:Fin 2) = 1 ↔ (1,1) ∈ ({(0,0),(1,1)} : Finset (Pair 2))) := by
+    ((0:Fin 2) = 0 ↔ (0,0) ∈ ({(0,0),(1,1)} : Finset (PairIndex 2))) ∧
+    ((0:Fin 2) = 1 ↔ (0,1) ∈ ({(0,0),(1,1)} : Finset (PairIndex 2))) ∧
+    ((1:Fin 2) = 0 ↔ (1,0) ∈ ({(0,0),(1,1)} : Finset (PairIndex 2))) ∧
+    ((1:Fin 2) = 1 ↔ (1,1) ∈ ({(0,0),(1,1)} : Finset (PairIndex 2))) := by
       refine ⟨?_, ?_⟩
       · constructor
         · intro h
@@ -109,18 +110,18 @@ lemma diag_cases :
             · intro h
               rfl
 
-lemma diag_bits : (∀ i j : Fin 2, i = j ↔ (i,j) ∈ ({(0,0),(1,1)} : Finset (Pair 2))) :=
+lemma diag_bits : (∀ i j : Fin 2, i = j ↔ (i,j) ∈ ({(0,0),(1,1)} : Finset (PairIndex 2))) :=
   Fin.forall_fin_two.mpr ⟨Fin.forall_fin_two.mpr ⟨diag_cases.1,diag_cases.2.1⟩,
     Fin.forall_fin_two.mpr diag_cases.2.2⟩
 
-lemma bell_sel : ∀ p : Pair 2, p.1 = p.2 ↔ p ∈ ({(0,0),(1,1)} : Finset (Pair 2)) :=
+lemma bell_sel : ∀ p : PairIndex 2, p.1 = p.2 ↔ p ∈ ({(0,0),(1,1)} : Finset (PairIndex 2)) :=
   fun p => diag_bits p.1 p.2
-lemma bell_mem (p : Pair 2) : p ∈ modes bell ↔ bell p ≠ 0 :=
+lemma bell_mem (p : PairIndex 2) : p ∈ modes bell ↔ bell p ≠ 0 :=
   Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))
 
-lemma diag_modes (p : Pair 2) : p ∈ modes bell ↔ p ∈ ({(0,0),(1,1)} : Finset (Pair 2)) :=
+lemma diag_modes (p : PairIndex 2) : p ∈ modes bell ↔ p ∈ ({(0,0),(1,1)} : Finset (PairIndex 2)) :=
   (bell_mem p).trans ((bell_iff p).trans (bell_sel p))
-lemma cross_iff (p : Pair 2) : cross p ≠ 0 ↔ p.1 ≠ p.2 := by
+lemma cross_iff (p : PairIndex 2) : cross p ≠ 0 ↔ p.1 ≠ p.2 := by
   constructor
   · intro h
     intro h1
@@ -128,7 +129,7 @@ lemma cross_iff (p : Pair 2) : cross p ≠ 0 ↔ p.1 ≠ p.2 := by
   · intro h
     intro h1
     simp_all
-lemma cross_sel : ∀ p : Pair 2, p.1 ≠ p.2 ↔ p ∈ ({(0,1),(1,0)} : Finset (Pair 2)) := by
+lemma cross_sel : ∀ p : PairIndex 2, p.1 ≠ p.2 ↔ p ∈ ({(0,1),(1,0)} : Finset (PairIndex 2)) := by
   intro p
   constructor
   · intro h
@@ -136,10 +137,10 @@ lemma cross_sel : ∀ p : Pair 2, p.1 ≠ p.2 ↔ p ∈ ({(0,1),(1,0)} : Finset 
   · intro h
     intro h1
     grind (splits := 4) (ematch := 3)
-lemma cross_mem (p : Pair 2) : p ∈ modes cross ↔ cross p ≠ 0 :=
+lemma cross_mem (p : PairIndex 2) : p ∈ modes cross ↔ cross p ≠ 0 :=
   Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))
 
-lemma anti_modes (p : Pair 2) : p ∈ modes cross ↔ p ∈ ({(0,1),(1,0)} : Finset (Pair 2)) :=
+lemma anti_modes (p : PairIndex 2) : p ∈ modes cross ↔ p ∈ ({(0,1),(1,0)} : Finset (PairIndex 2)) :=
   (cross_mem p).trans ((cross_iff p).trans (cross_sel p))
 
 lemma bell_modes : modes bell = {(0,0),(1,1)} :=
@@ -148,7 +149,7 @@ lemma cross_modes : modes cross = {(0,1),(1,0)} :=
   Finset.ext anti_modes
 lemma deg_card : (Finset.image deg {(0,0),(1,1)}).card = 1 := by norm_num
 lemma split_card : (Finset.image splitE {(0,1),(1,0)}).card = 2 := by norm_num
-lemma two_cross : ({(0,1),(1,0)} : Finset (Pair 2)).card = 2 := by rfl
+lemma two_cross : ({(0,1),(1,0)} : Finset (PairIndex 2)).card = 2 := by rfl
 
 lemma cross_card : (modes cross).card = 2 :=
   (congrArg Finset.card cross_modes).trans two_cross
@@ -158,7 +159,7 @@ lemma bell_det : (coeff bell).det ≠ 0 := by
 lemma cross_det : (coeff cross).det ≠ 0 := by
   intro h
   norm_num at *
-lemma full_rank (A : Matrix (Fin 2) (Fin 2) ℂ) (h : A.det ≠ 0) : A.rank = 2 := by (rw [Matrix.rank_of_det_ne_zero] <;> first | assumption | (solve_by_elim (maxDepth := 3)))
+lemma full_rank (A : Matrix (Fin 2) (Fin 2) ℂ) (h : A.det ≠ 0) : A.rank = 2 := by (rw [Matrix.rank_of_det_ne_zero] <;> solve_by_elim (maxDepth := 3))
 lemma s_mul : s*s = 1/2 :=
   (pow_two s).symm.trans s_sq
 lemma s_conj : (starRingEnd ℂ) s = s :=
@@ -200,10 +201,10 @@ lemma offdiag : ¬aligned cross := by
   have h_1 := by unfold SageAudit.Energy.aligned at h; exact h
   norm_num at *
 
-theorem basis_energy (E : Pair d → ℝ) (p : Pair d) :
+theorem basis_energy (E : PairIndex d → ℝ) (p : PairIndex d) :
     (hamiltonian E).mulVec (Pi.single p 1) = Pi.single p (E p : ℂ) := by simp [SageAudit.Energy.hamiltonian]
 
-theorem aligned_count (C : Pair d → ℂ) (E : Pair d → ℝ)
+theorem aligned_count (C : PairIndex d → ℂ) (E : PairIndex d → ℝ)
     (h : aligned C) (hE : Set.InjOn E {p | C p ≠ 0}) :
     ((Finset.univ.filter (fun p => C p ≠ 0)).image E).card = schmidtRank C :=
   let hn := SageAudit.Breakthroughs.schmidt_aligned_energy_count_eq_schmidt_rank
@@ -222,7 +223,7 @@ theorem degenerate_bell :
 
 lemma split_mode_count : (Finset.image splitE (modes cross)).card = (modes cross).card :=
   ((congrArg (fun z => (Finset.image splitE z).card) cross_modes).trans split_card).trans cross_card.symm
-lemma inj_back (E : Pair d → ℝ) (C : Pair d → ℂ)
+lemma inj_back (E : PairIndex d → ℝ) (C : PairIndex d → ℂ)
     (h : Set.InjOn E ↑(modes C)) : Set.InjOn E {p | C p ≠ 0} := by simp_all [SageAudit.Energy.modes]
 
 lemma split_inj : Set.InjOn splitE {p | cross p ≠ 0} :=

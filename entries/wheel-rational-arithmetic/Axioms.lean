@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import ZeroDiv
 
 #print axioms ZeroDiv.WheelQ.zero_eq_fin

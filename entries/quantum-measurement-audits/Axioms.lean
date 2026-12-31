@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import SageAudit
 
 #print axioms SageAudit.Breakthroughs.sec12_2_page55_ckw_negative

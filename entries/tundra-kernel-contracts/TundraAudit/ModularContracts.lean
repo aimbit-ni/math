@@ -32,7 +32,6 @@ theorem manifest_limits_exact : entryFloor (2^16) (2^20) = 27131904 := by rfl
 theorem header_no_wrap_below_threshold (left k t : ℕ) (hs : left < 2^63 + 17)
     (hg : floorGuards left k t) : entryFloor k t < 2^64 := by
       (
-        have hg_1 := hg.left
         have hg_2 := hg.right
       )
       grind (splits := 4) (ematch := 3)
@@ -282,8 +281,7 @@ theorem ep_self (tp ep r : ℕ) (ht : Degree tp) (he : Degree ep) (hr : r < worl
         have := @TundraAudit.Modular.ep_layout
         have := @TundraAudit.Modular.ep_group
         norm_num [*]
-      · have h_inst := TundraAudit.Modular.world_one tp ht
-        rw [TundraAudit.Modular.ep_group]
+      · rw [TundraAudit.Modular.ep_group]
         exact Nat.mod_add_div' r (TundraAudit.Modular.world_size tp ep / ep)
 
 abbrev gridRank (r s : ℕ) := r - r % 2 + s % 2
@@ -445,10 +443,8 @@ lemma loop_count (p : LoopPlan) (n : ℕ) (hp : 1 ≤ p.passes) (he : p.core_end
 
 theorem loop_total_steps (p : LoopPlan) (n maxPasses : ℕ) (h : Compatible p n maxPasses) :
     (∑ l ∈ Finset.range n, p.visits l) = n + (p.passes - 1) * (p.core_end - p.core_begin) := by
-      (
-        have h_2 := h.right.left
-        have h_3 := h.right.right.left
-      )
+      have h_2 := h.right.left
+      have h_3 := h.right.right.left
       apply TundraAudit.Modular.loop_count <;> assumption
 
 abbrev coreTime (p : LoopPlan) (pass l : ℕ) :=
@@ -527,7 +523,7 @@ theorem hook_bits_values : hook_bit predictor = 1 ∧ hook_bit controlVector = 2
             · rfl
 
 abbrev LayerSet := Finset (Fin 256)
-abbrev merge (a b : LayerSet) := a ∪ b
+abbrev mergeLayers (a b : LayerSet) := a ∪ b
 
 theorem layer_address (l : Fin 256) :
     l.val / 64 < 4 ∧ l.val % 64 < 64 ∧ 64 * (l.val / 64) + l.val % 64 = l.val := by
@@ -538,14 +534,14 @@ theorem layer_address (l : Fin 256) :
         · omega
 
 theorem layer_merge (a b : LayerSet) (l : Fin 256) :
-    l ∈ merge a b ↔ l ∈ a ∨ l ∈ b := by
+    l ∈ mergeLayers a b ↔ l ∈ a ∨ l ∈ b := by
       constructor
       · intro h
         exact Set.mem_or_mem_of_mem_union ((Set.mem_union l ↑a ↑b).mpr (Finset.mem_union.mp h))
       · intro h
         grind (splits := 4) (ematch := 3)
 
-theorem merge_idempotent (a : LayerSet) : merge a a = a := by norm_num
+theorem merge_idempotent (a : LayerSet) : mergeLayers a a = a := by norm_num
 
 structure HookChain where
   single : PluginKind → Option ℕ

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import MfAudit
 
 #print axioms MfAudit.MF5.bad25
@@ -205,6 +206,7 @@ import MfAudit
 #print axioms MfAudit.Kernel.rawFits
 #print axioms MfAudit.Kernel.packFits
 #print axioms MfAudit.Kernel.chooseFits
+#print axioms MfAudit.Kernel.kernelByte_spec
 #print axioms MfAudit.Kernel.kernelMono
 #print axioms MfAudit.Kernel.chooseCeil
 #print axioms MfAudit.Kernel.kernelNoClip

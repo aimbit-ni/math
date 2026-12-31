@@ -1,6 +1,6 @@
 # Tundra Kernel Contracts, Counterexamples, and Numerical Stability (`TundraAudit`)
 
-Formal specification audit of **[alesha-pro/Tundra v0.2.2](https://github.com/alesha-pro/Tundra/tree/bfecf603edcbefa83618704af5c276eb295f75c6)** at commit `bfecf603edcbefa83618704af5c276eb295f75c6` in **Lean 4 (`v4.33.1`) / Mathlib**. The library contains **777 verified proofs**, with `0 sorry`, standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and no `native_decide` or `bv_decide`.
+Formal specification audit of **[alesha-pro/Tundra v0.2.2](https://github.com/alesha-pro/Tundra/tree/bfecf603edcbefa83618704af5c276eb295f75c6)** at commit `bfecf603edcbefa83618704af5c276eb295f75c6` in **Lean 4 (`v4.33.1`) / Mathlib**. The library contains **776 verified proofs**, with `0 sorry`, standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and no `native_decide` or `bv_decide`.
 
 Lean checks arithmetic, memory layouts and state transitions under explicit hypotheses. The [simulator](sim/), [numerical experiments](bench_positional/results.txt) and [Metal and host report](METAL_AND_HOST_VERIFICATION.md) test how those models relate to implementations. In particular, the physical GPU measurements concern Metal GDN and QSA. The CUDA butterfly comparisons use a host simulator.
 
@@ -18,10 +18,10 @@ Lean checks arithmetic, memory layouts and state transitions under explicit hypo
 | [`TundraAudit/LoRARoutedMoE.lean`](TundraAudit/LoRARoutedMoE.lean) | **89** | Routed SwiGLU, sparse LoRA compaction and loop coverage |
 | [`TundraAudit/QuantAndTieredCache.lean`](TundraAudit/QuantAndTieredCache.lean) | **89** | Q4_K packing, integer dot products and second-chance eviction |
 | [`TundraAudit/ModularContracts.lean`](TundraAudit/ModularContracts.lean) | **127** | GGUF v3, control vectors, hooks, parallel groups and sharding |
-| [`TundraAudit/PositionalAndBitExact.lean`](TundraAudit/PositionalAndBitExact.lean) | **62** | RoPE, BF16 and logit perturbations, including 17 private helpers |
+| [`TundraAudit/PositionalAndBitExact.lean`](TundraAudit/PositionalAndBitExact.lean) | **61** | RoPE, BF16 and logit perturbations, including 16 private helpers |
 | [`TundraAudit/GatedDeltaNetAndQSA.lean`](TundraAudit/GatedDeltaNetAndQSA.lean) | **30** | Recurrent stability, prefix commits, TF32 residuals and ranking margins |
 | [`TundraAudit/TileCertBitVec.lean`](TundraAudit/TileCertBitVec.lean) | **30** | Bank permutations, alignment, NaN classes and modular turn arithmetic |
-| **Total** | **777** | **760 public declarations and 17 private helpers** |
+| **Total** | **776** | **760 public declarations and 16 private helpers** |
 
 The table counts source theorems and lemmas. [`Axioms.lean`](Axioms.lean) checks **768 exported theorems** exactly once each. These comprise the 760 public source proofs and eight generated proof projections, seven from `Plan` and `DepthOrder` and one from `VramHotCache`. The [environment audit](../../scripts/verify_all.sh) also checks private and compiler-generated constants for forbidden dependencies.
 

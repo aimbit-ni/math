@@ -114,7 +114,6 @@ theorem nan_count : (2139160575-2139095041+1)+(4286644223-4286578689+1) = (13107
 theorem nan_hi (u : ℕ) (hu : u < 4294967296) (h : is_bf16_inf (u/65536)) :
     u/65536 = 32640 ∨ u/65536 = 65408 := by
       (
-        have h_1 := h.left
         have h_2 := h.right
       )
       omega
@@ -307,9 +306,6 @@ theorem mean_shift (p d : Fin V → ℝ) (hs : ∑ i, p i = 1) (c : ℝ) :
 
 private lemma moment_mono (p d : Fin V → ℝ) (hp : ∀ i, 0 ≤ p i) (M : ℝ) (h : ∀ i, d i ≤ M) :
     ∑ i, p i * exp (d i) ≤ ∑ i, p i * exp M := by exact Finset.sum_le_sum fun i _ => by have p1 := hp i; have p2 := h i; have p3 := Real.add_one_le_exp (d i); have p4 := Real.exp_pos (d i); have p5 := Real.add_one_le_exp M; have p6 := Real.exp_pos M; gcongr
-
-private lemma mean_mono (p d : Fin V → ℝ) (hp : ∀ i, 0 ≤ p i) (m : ℝ) (h : ∀ i, m ≤ d i) :
-    ∑ i, p i * m ≤ ∑ i, p i * d i := by exact Finset.sum_le_sum fun i _ => by have p1 := hp i; have p2 := h i; gcongr
 
 theorem mean_lower (p d : Fin V → ℝ) (hp : ∀ i, 0 ≤ p i) (hs : ∑ i, p i = 1)
     (m : ℝ) (h : ∀ i, m ≤ d i) : m ≤ ∑ i, p i * d i := by

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: MIT
 import MfAudit.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic

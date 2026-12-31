@@ -342,15 +342,9 @@ theorem guarded_window (r i n w : ℕ) (hw : 0 < w) (hr : r < i) :
 theorem disjoint_guards (r i n w c t : ℕ) (h : skipBackfill r i n w) :
     ¬ cooldown r i c t := by
       intro h1
-      (
-        have h_1 := h.left
-        have h_2 := h.right.left
-        have h_3 := h.right.right
-        have h1_4 := h1.left
-        have h1_5 := h1.right.left
-        have h1_6 := h1.right.right.left
-        have h1_7 := h1.right.right.right
-      )
+      have h_2 := h.right.left
+      have h1_6 := h1.right.right.left
+      have h1_7 := h1.right.right.right
       omega
 
 theorem equal_read_boundary (i n w c t : ℕ) (hc : 0 < c) (ht : 0 < t) :
@@ -407,9 +401,6 @@ theorem duplicate_probe (u : ℤ) (us : List ℤ) (ls : List ℕ) (n : ℤ) (r :
 theorem hold_decay (us : List ℤ) (ls : List ℕ) (n m : ℤ) (r : Hold)
     (h : n ≤ m) (hm : visibleHold us ls m r) : visibleHold us ls n r := by
       (
-        have hm_1 := hm.left
-        have hm_2 := hm.right.right.right
-        have hm_3 := hm.right.left
         have hm_4 := hm.right.right.left
       )
       cases r
@@ -419,12 +410,8 @@ theorem hold_decay (us : List ℤ) (ls : List ℕ) (n m : ℤ) (r : Hold)
 theorem expired_hold (us : List ℤ) (ls : List ℕ) (r : Hold) :
     ¬ visibleHold us ls r.expires r := by
       intro h
-      (
-        have h_1 := h.left
-        have h_2 := h.right.left
-        have h_3 := h.right.right.left
-        have h_4 := h.right.right.right
-      )
+      have h_3 := h.right.right.left
+      have h_4 := h.right.right.right
       omega
 
 def ledgerBudget (deadline statement : ℕ) :=
@@ -460,8 +447,6 @@ theorem impossible_threshold (w m a : ℕ) (h : a ≤ w) (hm : w < m) :
     ¬ matchesCount w m a := by
       intro h1
       (
-        have h1_1 := h1.left
-        have h1_2 := h1.right.left
         have h1_3 := h1.right.right
       )
       omega
@@ -494,8 +479,6 @@ theorem timed_roundtrip (t : ℤ) (xs : Bytes) (lo : -9223372036854775808 ≤ t)
 theorem envelope_roundtrip (r : Envelope) (h : valid r) :
     deserialize (serialize r) = some r := by
       (
-        have h_1 := by unfold XAlgoAudit.Labels.valid at h; exact h
-        have h_2 := fun t a => (h t a).left
         have h_3 := fun t a => (h t a).right
       )
       rcases r with ⟨_ | t, xs⟩ <;> simp [XAlgoAudit.Labels.valid] at * <;> first | rfl | grind [XAlgoAudit.Labels.timed_roundtrip]
