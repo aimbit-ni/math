@@ -22,23 +22,55 @@ class Translator:
         return (X - self.mx) @ self.W.T + self.my
 
 
+def finite(name, *arrays):
+    """The arrays in float64. NaN and infinity are rejected, because comparisons would hide them."""
+    arrays = [np.asarray(a, dtype=np.float64) for a in arrays]
+    if not all(np.all(np.isfinite(a)) for a in arrays):
+        raise ValueError(f"non-finite {name} inputs")
+    return arrays
+
+
 def whitener(X, shrink):
-    """Principal axes and gains 1 / sqrt(s^2 + shrink) of centered anchors."""
-    s, V = np.linalg.svd(X, full_matrices=False)[1:]
-    return V.T, 1 / np.sqrt(s ** 2 + shrink)
+    """Principal axes and gains 1 / sqrt(s^2 + shrink) of centered anchors.
+
+    Without shrinkage, directions with a singular value at rounding level get gain 0 (pseudoinverse).
+    """
+    X, shrink = finite("whitener", X, shrink)
+    if shrink < 0:
+        raise ValueError("shrink must be nonnegative")
+    _, s, Vt = np.linalg.svd(X, full_matrices=False)
+    var = s ** 2 + shrink
+    tol = max(X.shape) * np.finfo(np.float64).eps * (s[0] if len(s) and s[0] > 0 else 1.0)
+    active = s > tol if shrink == 0 else var > 0
+    return Vt.T, np.where(active, 1.0 / np.sqrt(np.maximum(var, 1e-300)), 0.0)
 
 
 def mode_gain(tau, p, rho):
-    return np.maximum(1 - tau / rho, 0) * rho ** p
+    """Gain max(1 - tau / rho, 0) * rho^p of a mode with canonical correlation rho, scalar or array.
+
+    For rho > 0 this is `PlatonicRep.ProtocolAndSuperposition.modeGain`, and 0 < rho is the domain of the
+    `modeGain_*` theorems. A mode with rho <= 0 is inactive and gets gain 0 for every tau and p. This is a
+    convention of the numerical code: it avoids the NaN of 0 / 0, and it differs from the Lean definition
+    at rho = p = 0, where division by zero gives 0 and the formula reads 1.
+    """
+    tau, rho_arr = finite("mode_gain", tau, rho)
+    safe_rho = np.where(rho_arr > 0, rho_arr, 1.0)
+    with np.errstate(over="ignore"):                       # tau / rho may overflow to inf, the gain is then 0
+        gain = np.where(rho_arr > 0, np.maximum(1.0 - tau / safe_rho, 0.0) * safe_rho ** p, 0.0)
+    return float(gain) if gain.ndim == 0 else gain
 
 
 def filtered(X, Y, p, tau, lx=0.0, ly=0.0):
-    """FilteredWhitenedProcrustes: gain `mode_gain` on every canonical mode."""
+    """FilteredWhitenedProcrustes: gain `mode_gain` on every canonical mode.
+
+    Whitening is undone with the pseudoinverse, so directions without variance stay at zero.
+    """
     mx, my = X.mean(0), Y.mean(0)
     Vx, gx = whitener(X - mx, lx)
     Vy, gy = whitener(Y - my, ly)
     P, rho, Qt = np.linalg.svd((Vy * gy).T @ (Y - my).T @ (X - mx) @ (Vx * gx), full_matrices=False)
-    return Translator((Vy / gy) @ (P * mode_gain(tau, p, rho)) @ Qt @ (Vx * gx).T, mx, my)
+    inv_gy = np.divide(1.0, gy, out=np.zeros_like(gy), where=gy > 0)
+    return Translator((Vy * inv_gy) @ (P * mode_gain(tau, p, rho)) @ Qt @ (Vx * gx).T, mx, my)
 
 
 def ridge(X, Y, lam):
@@ -47,11 +79,35 @@ def ridge(X, Y, lam):
     return Translator((Y - my).T @ Xc @ np.linalg.inv(Xc.T @ Xc + lam * np.eye(Xc.shape[1])), mx, my)
 
 
-def retrieval_mrr(translator, X, Y):
-    """Mean reciprocal rank of the paired row under cosine similarity around the anchor mean."""
-    unit = lambda Z: Z / np.linalg.norm(Z, axis=1, keepdims=True)
-    S = unit(translator(X) - translator.my) @ unit(Y - translator.my).T
-    return float(np.mean(1 / (1 + (S > np.diag(S)[:, None]).sum(1))))
+def pessimistic_mrr(M):
+    """Mean reciprocal rank of the diagonal entry in each row. Ties count against the predictor."""
+    return float(np.mean(1.0 / (M >= np.diag(M)[:, None]).sum(axis=1)))
+
+
+def retrieval_mrr(translator, X, Y, direction="both"):
+    """Mean reciprocal rank of the paired row under cosine similarity around the anchor mean `my`.
+
+    "x2y" ranks the rows of Y for each translated row of X, "y2x" the translated rows for each row of Y,
+    and "both" averages the two. The rank counts all candidates that are at least as similar as the true
+    partner, so N rows that all tie get 1 / N. A row equal to `my` has no direction and similarity 0.
+    """
+    if direction not in ("both", "x2y", "y2x"):
+        raise ValueError(f"unknown direction {direction!r}")
+    pred, Y, my = finite("retrieval", translator(X), Y, translator.my)
+    if len(pred) == 0 or pred.shape != Y.shape:
+        raise ValueError(f"retrieval needs paired, nonempty rows, got shapes {pred.shape} and {Y.shape}")
+
+    def unit(Z):
+        Zc = Z - my
+        norms = np.linalg.norm(Zc, axis=1, keepdims=True)
+        return np.divide(Zc, norms, out=np.zeros_like(Zc), where=norms > 0)
+
+    S = unit(pred) @ unit(Y).T
+    if direction == "x2y":
+        return pessimistic_mrr(S)
+    if direction == "y2x":
+        return pessimistic_mrr(S.T)
+    return 0.5 * (pessimistic_mrr(S) + pessimistic_mrr(S.T))
 
 
 def pivoted_qr(X, m):
@@ -83,10 +139,26 @@ def fit_and_select(X, Y, rows, groups):
 
 # --------------------------------------------------------------------------- shared helpers
 
+def center(K):
+    """Double centering as in `PlatonicRep.centerMatrix`. A result at rounding level is set to zero."""
+    Kc = K - K.mean(axis=1, keepdims=True) - K.mean(axis=0, keepdims=True) + K.mean()
+    return Kc if np.linalg.norm(Kc) > len(K) * np.finfo(np.float64).eps * np.linalg.norm(K) else np.zeros_like(K)
+
+
 def cka(K, L):
-    H = np.eye(len(K)) - 1 / len(K)
-    Kc, Lc = H @ K @ H, H @ L @ H
-    return float((Kc * Lc).sum() / np.sqrt((Kc ** 2).sum() * (Lc ** 2).sum()))
+    """Linear CKA of two Gram matrices, with the degenerate values of `PlatonicRep.cka`.
+
+    It is 0 for at most one sample (`centerMatrix_eq_zero_of_le_one`) and if a centered matrix vanishes
+    (`cka_eq_zero_of_center_left`, `cka_eq_zero_of_center_right`), as for a zero or constant matrix.
+    """
+    K, L = finite("cka", K, L)
+    if K.ndim != 2 or K.shape[0] != K.shape[1] or K.shape != L.shape:
+        raise ValueError(f"cka needs square matrices of one size, got shapes {K.shape} and {L.shape}")
+    if len(K) <= 1:
+        return 0.0
+    Kc, Lc = center(K), center(L)
+    denom = np.sqrt((Kc ** 2).sum() * (Lc ** 2).sum())
+    return float((Kc * Lc).sum() / denom) if denom > 0 else 0.0
 
 
 def r2(target, prediction, mean=0.0):
@@ -156,6 +228,84 @@ class TranslationProtocol(unittest.TestCase):
         np.testing.assert_allclose(mode_gain(0.3, 1, rho), np.maximum(rho - 0.3, 0), atol=1e-15)
         for p in range(4):
             self.assertEqual(np.abs(mode_gain(0.3, p, rho[rho <= 0.3])).max(), 0)
+
+    def test_constant_mean_translator_gets_worst_tie_mrr(self):
+        X, Y = self.X[self.test], self.Y[self.test]
+        mx, my = self.X[self.train].mean(0), self.Y[self.train].mean(0)
+        constant = Translator(np.zeros((8, 9)), mx, my)            # predicts the anchor mean for every input
+        for direction in ("both", "x2y", "y2x"):
+            self.assertAlmostEqual(retrieval_mrr(constant, X, Y, direction), 1 / 80, places=12)
+
+        # Identical rows tie: with k copies of each point the true partner has rank k.
+        identity = Translator(np.eye(4), np.zeros(4), np.zeros(4))
+        for copies in (1, 2, 5):
+            Z = np.repeat(np.eye(4), copies, axis=0)
+            for direction in ("both", "x2y", "y2x"):
+                self.assertAlmostEqual(retrieval_mrr(identity, Z, Z, direction), 1 / copies, places=12)
+
+        # Row 0 of Y is a hub: predictions 1 to 3 rank it before their partner, and every row of Y finds its partner first.
+        P = 0.5 * np.eye(4) + np.eye(4)[0]
+        self.assertAlmostEqual(retrieval_mrr(identity, P, np.eye(4), "x2y"), (1 + 3 / 2) / 4, places=12)
+        self.assertAlmostEqual(retrieval_mrr(identity, P, np.eye(4), "y2x"), 1, places=12)
+        self.assertAlmostEqual(retrieval_mrr(identity, P, np.eye(4)), 0.8125, places=12)
+        fitted = filtered(self.X[self.train], self.Y[self.train], 1, 0.0, 1.0, 1.0)
+        x2y, y2x = (retrieval_mrr(fitted, X, Y, d) for d in ("x2y", "y2x"))
+        self.assertAlmostEqual(retrieval_mrr(fitted, X, Y), 0.5 * (x2y + y2x), places=15)
+
+        for bad in (np.nan, np.inf, -np.inf):
+            broken_x, broken_y, broken_my = X.copy(), Y.copy(), my.copy()
+            broken_x[3, 2] = broken_y[3, 2] = broken_my[2] = bad
+            with self.assertRaises(ValueError):
+                retrieval_mrr(fitted, broken_x, Y)
+            with self.assertRaises(ValueError):
+                retrieval_mrr(fitted, X, broken_y)
+            with self.assertRaises(ValueError):
+                retrieval_mrr(Translator(fitted.W, mx, broken_my), X, Y)
+        for arguments in ((X, Y, "y2y"), (X[:0], Y[:0]), (X, Y[:-1]), (X, Y[:, :-1])):
+            with self.assertRaises(ValueError):
+                retrieval_mrr(fitted, *arguments)
+
+    def test_degenerate_boundaries_cka_mode_gain_and_whitener(self):
+        rng = np.random.default_rng(16)
+        A = rng.normal(size=(8, 3))
+        gram = A @ A.T
+        self.assertAlmostEqual(cka(gram, gram), 1, places=12)
+        for flat in (np.zeros((8, 8)), np.full((8, 8), 5.0)):      # Basic.cka_eq_zero_of_center_left and _right
+            for pair in ((flat, gram), (gram, flat), (flat, flat)):
+                self.assertEqual(cka(*pair), 0.0)
+        self.assertEqual(cka(np.full((7, 7), 0.1), gram[:7, :7]), 0.0)       # 0.1 and 1 / 7 are not exact
+        self.assertEqual(cka(np.array([[2.0]]), np.array([[3.0]])), 0.0)     # Basic.centerMatrix_eq_zero_of_le_one
+        self.assertEqual(cka(np.zeros((0, 0)), np.zeros((0, 0))), 0.0)
+        for pair in ((gram, gram[:7, :7]), (A, A), (np.full((8, 8), np.nan), gram), (gram, np.full((8, 8), np.inf))):
+            with self.assertRaises(ValueError):
+                cka(*pair)
+
+        for p in (0, 1, 2):
+            for tau in (0.0, 0.3):
+                self.assertEqual(mode_gain(tau, p, 0.0), 0.0)
+                np.testing.assert_array_equal(mode_gain(tau, p, np.array([0.0, 0.5])), [0.0, mode_gain(tau, p, 0.5)])
+        self.assertIsInstance(mode_gain(0.3, 1, 0.5), float)
+        for arguments in ((np.nan, 0, 0.5), (0.0, 0, np.nan), (0.0, 1, np.array([0.5, np.inf]))):
+            with self.assertRaises(ValueError):
+                mode_gain(*arguments)
+
+        V, gains = whitener(np.zeros((20, 9)), 0.0)
+        self.assertEqual(V.shape, (9, 9))
+        self.assertTrue(np.all(np.isfinite(V)))
+        np.testing.assert_array_equal(gains, np.zeros(9))
+        for arguments in ((np.full((20, 9), np.nan), 0.0), (np.zeros((20, 9)), -1.0), (np.zeros((20, 9)), np.nan)):
+            with self.assertRaises(ValueError):
+                whitener(*arguments)
+        with np.errstate(all="raise"):
+            for p in (0, 1, 2):
+                zero = filtered(np.zeros((20, 9)), np.zeros((20, 8)), p, 0, 0.0, 0.0)
+                np.testing.assert_array_equal(zero.W, np.zeros((8, 9)))
+
+        # Rank-deficient data without shrinkage: power 1 is the minimum-norm least-squares map.
+        X, Y = rng.normal(size=(20, 5)) @ rng.normal(size=(5, 9)), rng.normal(size=(20, 3)) @ rng.normal(size=(3, 8))
+        least_squares = (np.linalg.pinv(X - X.mean(0), rcond=1e-10) @ (Y - Y.mean(0))).T
+        np.testing.assert_allclose(filtered(X, Y, 1, 0).W, least_squares, atol=1e-10)
+        self.assertEqual(np.linalg.matrix_rank(filtered(X, Y, 0, 0).W, tol=1e-10), 3)
 
     def test_pivoted_qr_conditioning(self):
         rng = np.random.default_rng(10)

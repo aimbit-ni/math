@@ -2,7 +2,7 @@
 
 > **Scope.** The theorems in `PlatonicRep.*` are proved in Lean for the exact models and hypotheses they state. Everything in this report is a measurement on particular checkpoints: `DINOv2-base`, `Qwen3.5-0.8B`, `Qwen3-0.6B-diffusion-bd3lm-v0.1`, `SmolLM2-135M` and `SmolLM2-360M`. Real models satisfy the hypotheses of the theorems only approximately. The theorems motivate the methods and explain failure modes; they do not certify any number below, and no number below supports a theorem.
 
-Both campaigns ran on 31 December 2026 on one Apple M1 Max under macOS 27.2 with Python 3.13.11. The machine was shared with other jobs, so timings are upper estimates. Brackets give 95 % bootstrap intervals over test items. They do not cover retraining, the choice of split or other checkpoints. MRR is the mean reciprocal rank, averaged over both retrieval directions.
+Both campaigns ran on 31 December 2026 on one Apple M1 Max under macOS 27.2 with Python 3.13.11. The machine was shared with other jobs, so timings are upper estimates. Brackets give 95 % bootstrap intervals over test items. They do not cover retraining, the choice of split or other checkpoints. MRR is the mean reciprocal rank, averaged over both retrieval directions. Ties count against the translator.
 
 | Question | Measured answer |
 |---|---|
@@ -18,7 +18,7 @@ Both campaigns ran on 31 December 2026 on one Apple M1 Max under macOS 27.2 with
 
 ## Null-calibrated alignment
 
-The null distribution uses 200 permutations and calibrates the maximum over all layer pairs, following [Gröger, Wen and Brbić (arXiv:2602.14486)](https://arxiv.org/abs/2602.14486). `mKNN` uses ten neighbors.
+The null distribution uses 200 permutations and calibrates the maximum over all layer pairs, following [Gröger, Wen and Brbić (arXiv:2602.14486)](https://arxiv.org/abs/2602.14486). `mKNN` uses ten neighbors. This table was computed on all 1,024 pairs, including the duplicate caption.
 
 | Metric | Best DINOv2 layer | Best Qwen3.5 layer | Raw | Null mean | 95 % threshold | Calibrated | p |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -200,7 +200,16 @@ Share of the specialist's gain in log-perplexity that each system keeps:
 - Each campaign is one run on one machine. The specialist experiment has one training seed per domain.
 - Training data of the pretrained models probably contains Wikipedia, the Python standard library and possibly GSM8K. Absolute perplexities are optimistic; the comparisons use the same evaluation text for all systems.
 - The training of `Qwen3.5-0.8B` very likely included images. Only `DINOv2-base` never saw text.
-- Topic labels were assigned from captions and not checked against the images.
+- Topic labels were assigned by a language model from the captions and not checked against the images.
+- In the specialist experiment, evaluation and training text share a few sequences of 13 tokens: 154 of 6,129 for mathematics, 2 of 5,987 for code and 51 of 6,115 for science.
 - ARC-Easy accuracy lay between 24 % and 32 % for every system in Part II, close to chance, and is not used for conclusions.
 
-The [companion tests](verify/README.md) check the algebraic statements on synthetic data. They do not repeat these measurements, which require the model weights.
+# Reproduction
+
+The [companion tests](verify/README.md) check the algebraic statements on synthetic data and do not repeat these measurements. The scripts, topic labels, splits and saved results behind the tables are in [`benchmarks/`](benchmarks/README.md). The following command needs neither model weights nor packages and compares every table of this report with the saved results:
+
+```bash
+python3 entries/platonic-representations/benchmarks/check_saved_results.py
+```
+
+Repeating the measurements requires the model weights. The commands and the model and dataset identifiers are in [`benchmarks/README.md`](benchmarks/README.md).

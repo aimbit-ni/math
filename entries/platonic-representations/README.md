@@ -19,7 +19,7 @@ A representation is a map $f : \alpha \to \mathbb{R}^d$ on an arbitrary, possibl
 | [`PlatonicRep/ProtocolAndSuperposition.lean`](PlatonicRep/ProtocolAndSuperposition.lean) | **10** | 58 | Spectral mode-gain interpolation between whitening and ridge, skip-stream residual illusions, zero-factor saddle traps and superposition nullspaces |
 | **Total** | **100** | **1225** | **1325 source proofs** |
 
-All modules import [`PlatonicRep/Basic.lean`](PlatonicRep/Basic.lean), which holds the single definition of `Rep`, `repKernel`, `repDistSq`, `gramMatrix`, `cka` and the other shared notions. Results of different modules therefore speak about the same objects. The former names, such as `KernelIsometry.cka`, remain available as aliases. [`Axioms.lean`](Axioms.lean) contains exactly one `#print axioms` check for each of the 100 exported theorems. Companion empirical measurements and synthetic protocol tests are documented in [`EMPIRICAL_VERIFICATION.md`](EMPIRICAL_VERIFICATION.md) and [`verify/`](verify/).
+All modules import [`PlatonicRep/Basic.lean`](PlatonicRep/Basic.lean), which holds the single definition of `Rep`, `repKernel`, `repDistSq`, `gramMatrix`, `cka` and the other shared notions. Results of different modules therefore speak about the same objects. The former names, such as `KernelIsometry.cka`, remain available as aliases. [`Axioms.lean`](Axioms.lean) contains exactly one `#print axioms` check for each of the 100 exported theorems. Companion empirical measurements and synthetic protocol tests are documented in [`EMPIRICAL_VERIFICATION.md`](EMPIRICAL_VERIFICATION.md) and [`verify/`](verify/). Code, topic splits and saved results of the measurements are in [`benchmarks/`](benchmarks/README.md).
 
 ## Key Mathematical Results & Counterexamples
 
@@ -57,7 +57,7 @@ P_\psi(x, x') = \sum_{\psi(z) = x} \sum_{\psi(z') = x'} P(z, z'), \qquad P_\psi(
 
 called `pushPos` and `pushMarg` for a finite world. An encoder that is optimal for these weights (`ModalOptimal`) has the PMI kernel of the observable law, also if $\psi$ is not injective (`modalOptimal_kernel_eq_modal_pmi`). An example with two correlated world states and one common observation shows the difference: an encoder that is optimal for the observable law exists, but no encoder is optimal at every pair of world states (`modalOptimal_of_noninjective_view`).
 
-If $\psi$ is a bijection, the observable laws are the world laws (`pushPos_equiv`, `pushMarg_equiv`). Hence two modalities that each see the world through a bijection share one kernel on world states, namely the PMI kernel (`cross_modal_pmi_convergence`).
+If $\psi$ is a bijection, the observable laws are the world laws (`pushPos_equiv`, `pushMarg_equiv`). Hence two modalities that each see the world through a bijection agree with the world PMI kernel—and therefore with each other—at every world-state pair $(z, z')$ with positive co-occurrence $P(z, z') > 0$ and positive marginals $P(z), P(z') > 0$ (`cross_modal_pmi_convergence`). On excluded pairs with positive marginals but zero co-occurrence the pairwise NCE risk has no minimizer (`ncePairLoss_zero_no_minimizer`), and the two kernels may differ.
 
 A pointwise optimal encoder need not exist. If $0 < P(z, z) < k P(z)^2$ for some state $z$ with $P(z) > 0$, no encoder of any finite dimension is optimal, because an inner-product kernel is nonnegative on the diagonal (`pairOptimal_unrealizable`). This concerns the kernel without an additive offset. Huh et al. allow a constant offset and give a smoothness condition under which the shifted kernel is positive semidefinite (Proposition F.1 of arXiv:2405.07987v5), so the result marks where that offset is needed and does not contradict them.
 
@@ -129,7 +129,10 @@ lake exe cache get
 lake build PlatonicRep
 bash scripts/verify_all.sh entries/platonic-representations
 python3 entries/platonic-representations/verify/test_platonic_rep.py
+python3 entries/platonic-representations/benchmarks/check_saved_results.py
 ```
+
+The last command needs only the Python standard library. It compares the saved results with the tables of the empirical report. How to repeat the measurements on the pretrained models is described in [`benchmarks/README.md`](benchmarks/README.md).
 
 ## Open Directions
 

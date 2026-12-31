@@ -1,0 +1,4 @@
+__pycache__/
+part1_modal_and_paradigm/cache/
+part1_modal_and_paradigm/results/
+part2_repair_and_routing/results_*.json
